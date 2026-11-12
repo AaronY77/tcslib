@@ -44,6 +44,7 @@ variable {n k : ℕ}
 def list_decodable (ρ : ℝ) (hρ₁: 0 ≤ ρ) (hρ₂: ρ ≤ 1) (n L : ℕ) (hL : L ≥ 1) (C : Code n α) : Prop :=
   (∀ y : Codeword n α, (hamming_ball (Nat.floor (ρ*n)) y ∩ C).card ≤ L)
 
+omit [Field α] in
 /-- **Existence of list-decodable codes**: if the ball volume `V` and code size `M` satisfy
     the given counting inequality, then there exists a code `C` of size `M` that is
     `(p, L)`-list-decodable. -/

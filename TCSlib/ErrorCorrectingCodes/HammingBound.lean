@@ -30,6 +30,83 @@ namespace Codeword
 variable {α : Type*} [Fintype α] [Nonempty α] [DecidableEq α] [Field α]
 variable {n k : ℕ}
 
+omit [Field α] in
+/-- The codewords whose set of positions differing from `c` is exactly `S` number
+    `(|α|-1)^|S|`: each position in `S` holds one of the `|α|-1` symbols other than `c i`,
+    and each position outside `S` must hold `c i`. -/
+private lemma card_diffSet_eq (c : Codeword n α) (S : Finset (Fin n)) :
+    (Finset.univ.filter (fun w : Codeword n α => Finset.univ.filter (fun i => w i ≠ c i) = S)).card
+      = (Fintype.card α - 1) ^ S.card := by
+  have h : Finset.univ.filter (fun w : Codeword n α => Finset.univ.filter (fun i => w i ≠ c i) = S)
+      = Fintype.piFinset (fun i => if i ∈ S then Finset.univ.erase (c i) else {c i}) := by
+    ext w
+    rw [Finset.mem_filter, Fintype.mem_piFinset]
+    simp only [Finset.mem_univ, true_and]
+    constructor
+    · rintro rfl i
+      split_ifs with h1
+      · rw [Finset.mem_erase]
+        exact ⟨(Finset.mem_filter.mp h1).2, Finset.mem_univ _⟩
+      · rw [Finset.mem_singleton]
+        by_contra h2
+        exact h1 (Finset.mem_filter.mpr ⟨Finset.mem_univ _, h2⟩)
+    · intro hw
+      ext i
+      rw [Finset.mem_filter]
+      simp only [Finset.mem_univ, true_and]
+      have hwi : w i ∈ (if i ∈ S then Finset.univ.erase (c i) else {c i}) := hw i
+      by_cases hi : i ∈ S
+      · rw [if_pos hi, Finset.mem_erase] at hwi
+        exact ⟨fun _ => hi, fun _ => hwi.1⟩
+      · rw [if_neg hi, Finset.mem_singleton] at hwi
+        exact ⟨fun h => absurd hwi h, fun h => absurd h hi⟩
+  rw [h, Fintype.card_piFinset]
+  have hfac : ∀ i, (if i ∈ S then Finset.univ.erase (c i) else ({c i} : Finset α)).card
+      = if i ∈ S then Fintype.card α - 1 else 1 := by
+    intro i
+    split_ifs
+    · rw [Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ]
+    · exact Finset.card_singleton _
+  simp only [hfac]
+  rw [Finset.prod_ite_mem, Finset.univ_inter, Finset.prod_const]
+
+omit [Field α] in
+/-- **Sphere size**: for any centre `c`, exactly `C(n,d) · (|α|-1)^d` codewords lie at Hamming
+    distance exactly `d` from `c`.
+
+    **Proof sketch.** Group the words at distance `d` by the set `S` of positions where they
+    differ from `c`; `S` ranges over the `C(n,d)` subsets of size `d`, and each group has
+    `(|α|-1)^d` words (`card_diffSet_eq`). No algebraic structure on the alphabet is used. -/
+lemma hamming_sphere_card (c : Codeword n α) (d : ℕ) :
+    (Finset.univ.filter (fun w : Codeword n α => hamming_distance w c = d)).card
+      = Nat.choose n d * (Fintype.card α - 1) ^ d := by
+  have hmaps : ((Finset.univ.filter (fun w : Codeword n α => hamming_distance w c = d) :
+      Finset (Codeword n α)) : Set (Codeword n α)).MapsTo
+      (fun w => Finset.univ.filter (fun i => w i ≠ c i))
+      (Finset.powersetCard d (Finset.univ : Finset (Fin n))) := by
+    intro w hw
+    rw [Finset.mem_coe, Finset.mem_filter] at hw
+    rw [Finset.mem_coe, Finset.mem_powersetCard]
+    exact ⟨Finset.subset_univ _, hw.2⟩
+  rw [Finset.card_eq_sum_card_fiberwise hmaps]
+  rw [Finset.sum_congr rfl (g := fun _ => (Fintype.card α - 1) ^ d) ?_]
+  · rw [Finset.sum_const, Finset.card_powersetCard, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
+  · intro S hS
+    try dsimp only
+    rw [Finset.mem_powersetCard] at hS
+    rw [Finset.filter_filter]
+    rw [Finset.filter_congr (q := fun w : Codeword n α =>
+      Finset.univ.filter (fun i => w i ≠ c i) = S) ?_]
+    · rw [card_diffSet_eq, hS.2]
+    · intro w _
+      constructor
+      · exact fun h => h.2
+      · intro h
+        refine ⟨?_, h⟩
+        show (Finset.univ.filter (fun i => w i ≠ c i)).card = d
+        rw [h, hS.2]
+
+omit [Field α] in
 /-- **Volume formula**: the Hamming ball of radius `l` centred at any codeword has exactly
     `Σ_{i=0}^{l} C(n,i) · (|α|-1)^i` elements. -/
 theorem hamming_ball_size (n l : ℕ) :
@@ -39,232 +116,10 @@ theorem hamming_ball_size (n l : ℕ) :
   intro c
   simp
 
-  have h_card_x0 : ∀ d, {c' : Codeword n α | hamming_distance c' Codeword.zero = d}.toFinset.card = Nat.choose n d * (Fintype.card α - 1)^d := by
-    intro d
-    dsimp [hamming_distance, zero]
-
-    let d_comb : Finset (Finset (Fin n)) := Finset.powersetCard d Finset.univ
-    have h_card_d_comb : d_comb.card = Nat.choose n d := by
-      simp [d_comb]
-
-    let α_nonzero := {x : α | x ≠ 0}.toFinset
-    have h_card_α_nonzero : α_nonzero.card = Fintype.card α - 1 := by
-      rw [toFinset_card]
-      simp
-
-    have h_card_fun : ∀ s ∈ d_comb, Fintype.card (s → α_nonzero) = (Fintype.card α - 1)^d := by
-      intro s hs
-      rw [Fintype.card_fun]
-      rw [show Fintype.card { x // x ∈ α_nonzero } = Fintype.card α - 1 by
-        simpa using h_card_α_nonzero]
-      dsimp[d_comb] at hs
-      simp! at *
-      rw[hs]
-
-    let f := fun (s : Finset (Fin n)) ↦ (Finset.univ : Finset (s → α_nonzero))
-
-    have : ∀ s ∈ d_comb, (f s).card = (Fintype.card α - 1)^d := by intro s hs; exact h_card_fun s hs
-
-    let S := d_comb.sigma f
-    have h_card_S : S.card = Nat.choose n d * (Fintype.card α - 1) ^ d := by
-      simp [S]
-      rw [Finset.sum_eq_card_nsmul this, h_card_d_comb]
-      rfl
-
-    rw[←h_card_S]
-    let f' : (s : ((k : Finset (Fin n)) × ({ x // x ∈ k } → { x // x ∈ α_nonzero }))) → s ∈ S → Codeword n α := fun s _ ↦ (fun i ↦ if h : i ∈ s.1 then s.2 ⟨i, h⟩ else 0)
-
-    symm
-    apply Finset.card_bij f'
-
-    -- f' maps S to the hamming ball
-    have h_f'_map_to_ball: ∀ (a : (k : Finset (Fin n)) × ({ x // x ∈ k } → { x // x ∈ α_nonzero })) (ha : a ∈ S), f' a ha ∈ toFinset {c' | hammingDist c' zero = d} := by
-      intros a ha
-      dsimp[S] at ha
-      apply Finset.mem_sigma.1 at ha
-      rw[toFinset]
-      simp [hammingDist]
-      have : (filter (fun i => i ∈ a.fst) Finset.univ).card = d := by
-        simpa [d_comb] using ha.1
-      rw[← this]
-      rw[← Fintype.card_subtype]
-      apply Fintype.card_of_subtype
-      simp
-      intros x
-      constructor
-      · intro hx
-        push_neg
-        refine dite_ne_right_iff.mpr ?_
-        use hx
-        have : ↑(a.snd ⟨x, hx⟩) ∈  α_nonzero := by
-          exact coe_mem (Sigma.snd a { val := x, property := hx })
-        simp[α_nonzero] at this
-        exact this
-      · intros hx
-        simp[f'] at hx
-        rcases hx with ⟨h₁, h₂⟩
-        exact h₁
-
-    exact h_f'_map_to_ball
-
-    -- f' is injective
-    have h_f'_injective: ∀ (a : (k : Finset (Fin n)) × ({ x // x ∈ k } → { x // x ∈ α_nonzero })) (ha : a ∈ S),
-     ∀ (b : (k : Finset (Fin n)) × ({ x // x ∈ k } → { x // x ∈ α_nonzero })) (hb : b ∈ S), f' a ha = f' b hb → a = b := by
-      intros a h_a b h_b
-      intro h_feq
-      let f_a := (f' a h_a)
-      let f_b := (f' b h_b)
-      have fab_eq: f_a = f_b := by exact h_feq
-
-      have first_eq: a.1 = b.1 := by
-        ext x
-        constructor
-        · intro h1
-          by_contra h_xb
-          have h_fbzero: f_b x = 0 := by simp[f_b, f']; intro h_inb; exact absurd h_inb h_xb
-          have h_fazero: f_a x = 0 := by rw[fab_eq]; exact h_fbzero
-          dsimp[f_a, f'] at h_fazero; simp at h_fazero
-          let a₀ := a.2 ⟨x, h1⟩
-          apply h_fazero at h1
-          have h_azero : ¬a₀.val ≠ 0 := by simp; exact h1
-          have h_anonzero : a₀.val ∈ α_nonzero := by exact a₀.property
-          rw [Set.mem_toFinset, Set.mem_setOf] at h_anonzero
-          exact absurd h_anonzero h_azero
-        · intro h2
-          by_contra h_xa
-          have h_fazero: f_a x = 0 := by simp[f_a, f']; intro h_ina; exact absurd h_ina h_xa
-          have h_fbzero: f_b x = 0 := by rw[←fab_eq]; exact h_fazero
-          dsimp[f_b, f'] at h_fbzero; simp at h_fbzero
-          let b₀ := b.2 ⟨x, h2⟩
-          apply h_fbzero at h2
-          have h_bzero : ¬b₀.val ≠ 0 := by simp; exact h2
-          have h_bnonzero : b₀.val ∈ α_nonzero := by exact b₀.property
-          rw [Set.mem_toFinset, Set.mem_setOf] at h_bnonzero
-          exact absurd h_bnonzero h_bzero
-
-      have h_2eq : ({ x // x ∈ b.fst } → { x // x ∈ α_nonzero }) = ({ x // x ∈ a.fst } → { x // x ∈ α_nonzero }) := by rw[first_eq]
-
-      let b' := cast h_2eq b.2
-      have h_bheq : HEq b' b.2 := by simp[b']
-
-      ext
-      rw[first_eq]
-      refine HEq.symm (heq_of_cast_eq h_2eq ?h_f'_injective.a.x)
-      funext x
-      suffices b' x = a.snd x by {
-        exact this
-      }
-
-      have h₁' : f_a x = a.2 x := by
-        simp [f_a, f']
-      have h₂ : (f_a x) = (f_b x) := by rw[fab_eq]
-      have h₃ : (f_b x) = (b' x) := by
-        dsimp[f_b, f']
-        have h₃' : ↑x ∈ b.1 := by
-          have h₃'' : ↑x ∈ a.1 := by simp
-          rw[← first_eq]
-          exact h₃''
-        simp[h₃']
-
-        have : Sigma.snd b { val := ↑x, property := (h₃' : ↑x ∈ b.fst) } = b' x := by
-          dsimp[f_b, f']
-          apply congr_heq -- Life Saving Theorem
-          exact h_bheq.symm
-          refine (Subtype.heq_iff_coe_eq ?this.h₂.h).mpr rfl
-          rw[first_eq]
-          tauto
-        exact this
-
-
-      rw[h₃] at h₂
-      rw[h₂] at h₁'
-      exact SetCoe.ext h₁'
-
-    exact h_f'_injective
-
-    -- f' is surjective
-    have h_f'_surjective: ∀ b ∈ toFinset {c' | hammingDist c' zero = d}, ∃ a, ∃ (ha : a ∈ S), f' a ha = b := by
-      intro b
-      intro h_b
-      let a₁ := toFinset { i | b i ≠ 0 }
-
-      have h_y : ∀ y ∈ a₁, (b ↑y) ∈ α_nonzero := by
-        intro y hy
-        simp [α_nonzero, a₁] at hy ⊢
-        exact hy
-
-      let a₂ (y : { x // x ∈ a₁ }) : { x // x ∈ α_nonzero } := ⟨b y, by {
-        apply h_y
-        exact y.property
-      }⟩
-
-      use ⟨a₁, a₂⟩
-
-      have h_a : ⟨a₁, a₂⟩ ∈ S := by
-        simp[a₁, a₂, S, d_comb]
-        have h_d : hammingDist b zero = d := by rw[Set.mem_toFinset, Set.mem_setOf] at h_b; exact h_b
-        unfold hammingDist at h_d
-        have h_setEq : (toFinset {i | ¬b i = 0}) = (filter (fun i => b i ≠ zero i) Finset.univ) := by
-          simp
-        constructor
-        · exact h_d
-        · simp[f]
-
-      use h_a
-      simp[a₁, a₂, f, f', S, d_comb]
-      funext x
-
-      by_cases h_x : b x = 0
-      · simp
-        intro h'
-        rw[h_x]
-      · simp
-        intro h'
-        by_contra h_x
-        have h_xb : x ∈ toFinset {i | ¬b i = 0} := by
-          apply Set.mem_toFinset.2
-          simp
-          contrapose h_x
-          simp at h_x
-          simp
-          rw[h_x]
-        (expose_names; exact h_x_1 h')
-
-    exact h_f'_surjective
-
-
-
-
   have h_card_dist_eq : ∀ d, {c' : Codeword n α | hamming_distance c' c = d}.toFinset.card = Nat.choose n d * (Fintype.card α - 1)^d := by
     intro d
-    rw[← h_card_x0]
-    let f : Codeword n α → Codeword n α := fun x ↦ sub x c
-    apply Finset.card_bij (fun a _ ↦ f a)
-    simp [toFinset]
-    · intros a ha
-      dsimp [hamming_distance, sub] at *
-      rw[hammingDist_eq_hammingNorm] at ha
-      exact ha
-    · intros a b ha hb hfab
-      simp [toFinset] at *
-      ext i
-      apply funext_iff.1 at hfab
-      specialize hfab i
-      simp[f] at hfab
-      exact hfab
-    · intros b hb
-      use add b c
-      simp [toFinset, hamming_distance] at *
-      constructor
-      · rw[hammingDist_eq_hammingNorm]
-        have : add b c - c = b := by ext i; simp
-        rw[this]
-        exact hb
-      · ext i
-        simp[f]
-
-
-
+    rw [Set.toFinset_setOf]
+    exact hamming_sphere_card c d
 
   induction l
   · simp [hamming_distance]
@@ -316,6 +171,7 @@ theorem hamming_ball_size (n l : ℕ) :
     linarith
 }
 
+omit [Field α] in
 /-- Hamming balls of radius `⌊(d-1)/2⌋` around distinct codewords of a code with minimum
     distance `d` are disjoint: no point can lie within that radius of two distinct codewords. -/
 lemma hamming_ball_non_intersect {d} (C : Code n α) (h : distance C d) (h' : 0 < d) :
@@ -367,6 +223,7 @@ lemma hamming_ball_non_intersect {d} (C : Code n α) (h : distance C d) (h' : 0 
   linarith
 }
 
+omit [Field α] in
 /-- Helper: Hamming balls of radius `⌊(d-1)/2⌋` around distinct codewords are pairwise
     disjoint as `Finset`s. -/
 lemma hamming_ball'_disjoint {d} (C : Code n α) (h : distance C d) (h' : 0 < d) :
@@ -392,6 +249,7 @@ lemma hamming_ball'_disjoint {d} (C : Code n α) (h : distance C d) (h' : 0 < d)
   exact hc'₂
 }
 
+omit [Field α] in
 /-- **Hamming bound** (sphere-packing bound): a code `C` of block-length `n` and minimum
     distance `d` over an alphabet `α` with `|α| > 1` satisfies
     `|C| ≤ |α|^n / Vol(n, ⌊(d-1)/2⌋)`. -/

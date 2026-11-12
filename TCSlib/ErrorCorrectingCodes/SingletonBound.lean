@@ -28,6 +28,7 @@ namespace Codeword
 variable {α : Type*} [Fintype α] [Nonempty α] [DecidableEq α] [Field α]
 variable {n k : ℕ}
 
+omit [Field α] in
 /-- **Singleton bound**: every code of block-length `n` and minimum distance `d` has at most
     `|α|^(n - d + 1)` codewords.
 

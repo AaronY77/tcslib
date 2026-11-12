@@ -30,6 +30,7 @@ variable {α : Type*} [Fintype α] [Nonempty α] [DecidableEq α] [Field α]
 variable {n k : ℕ}
 variable {x : ℝ}
 
+omit [Field α] in
 /-- **Asymptotic upper bound on ball size**: for `0 < p ≤ 1 - 1/q`, the Hamming ball of
     radius `⌊np⌋` has at most `q^(H_q(p)·n)` elements. -/
 theorem hamming_ball_size_asymptotic_upper_bound (q n : ℕ) (p : ℝ)
