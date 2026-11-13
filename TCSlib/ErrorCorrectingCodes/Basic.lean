@@ -155,6 +155,7 @@ def max_size (n d A : ℕ) : Prop :=
   ∃ C : Code n α,
     distance C d ∧ C.card = A ∧ ∀ c : Code n α, distance c d → c.card ≤ C.card
 
+omit [Nonempty α] in
 omit [Field α] in
 /-- The minimum distance of a code is at most the block length. -/
 lemma dist_le_length (C : Code n α) (d : ℕ) (h : distance C d) : d ≤ n := by

@@ -30,6 +30,7 @@ namespace Codeword
 variable {α : Type*} [Fintype α] [Nonempty α] [DecidableEq α] [Field α]
 variable {n k : ℕ}
 
+omit [Nonempty α] in
 omit [Field α] in
 /-- The codewords whose set of positions differing from `c` is exactly `S` number
     `(|α|-1)^|S|`: each position in `S` holds one of the `|α|-1` symbols other than `c i`,
@@ -70,6 +71,7 @@ private lemma card_diffSet_eq (c : Codeword n α) (S : Finset (Fin n)) :
   simp only [hfac]
   rw [Finset.prod_ite_mem, Finset.univ_inter, Finset.prod_const]
 
+omit [Nonempty α] in
 omit [Field α] in
 /-- **Sphere size**: for any centre `c`, exactly `C(n,d) · (|α|-1)^d` codewords lie at Hamming
     distance exactly `d` from `c`.
@@ -106,6 +108,7 @@ lemma hamming_sphere_card (c : Codeword n α) (d : ℕ) :
         show (Finset.univ.filter (fun i => w i ≠ c i)).card = d
         rw [h, hS.2]
 
+omit [Nonempty α] in
 omit [Field α] in
 /-- **Volume formula**: the Hamming ball of radius `l` centred at any codeword has exactly
     `Σ_{i=0}^{l} C(n,i) · (|α|-1)^i` elements. -/
@@ -171,6 +174,7 @@ theorem hamming_ball_size (n l : ℕ) :
     linarith
 }
 
+omit [Nonempty α] in
 omit [Field α] in
 /-- Hamming balls of radius `⌊(d-1)/2⌋` around distinct codewords of a code with minimum
     distance `d` are disjoint: no point can lie within that radius of two distinct codewords. -/
@@ -223,6 +227,7 @@ lemma hamming_ball_non_intersect {d} (C : Code n α) (h : distance C d) (h' : 0 
   linarith
 }
 
+omit [Nonempty α] in
 omit [Field α] in
 /-- Helper: Hamming balls of radius `⌊(d-1)/2⌋` around distinct codewords are pairwise
     disjoint as `Finset`s. -/
@@ -249,6 +254,7 @@ lemma hamming_ball'_disjoint {d} (C : Code n α) (h : distance C d) (h' : 0 < d)
   exact hc'₂
 }
 
+omit [Nonempty α] in
 omit [Field α] in
 /-- **Hamming bound** (sphere-packing bound): a code `C` of block-length `n` and minimum
     distance `d` over an alphabet `α` with `|α| > 1` satisfies

@@ -35,7 +35,7 @@ omit [Field α] in
     Proof sketch: project each codeword onto its first `n - d + 1` coordinates.
     Two distinct codewords in `C` must have distinct projections (otherwise their distance
     would be less than `d`), so `|C|` is at most the number of possible projections. -/
-theorem singleton_bound (C : Code n α) (d : ℕ) (h : distance C d) (hα : Nontrivial α) :
+theorem singleton_bound (C : Code n α) (d : ℕ) (h : distance C d) :
     C.card ≤ (Fintype.card α)^(n - d + 1) := by {
   by_cases h01: C.card = 0 ∨ C.card = 1
   · rcases h01 with h0|h1

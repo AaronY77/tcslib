@@ -904,6 +904,7 @@ lemma binomial_coef_asymptotic_lower_bound' {q: ℕ} {p : ℝ} (hp : 0 < p ∧ p
               exact mul_le_mul_of_nonneg_left hcb' (mul_pos h1_pos h2_pos).le
 }
 
+omit [Nonempty α] in
 /-- The q-ary entropy `H_q(p)` is strictly positive for `0 < p ≤ 1 - 1/q`. -/
 theorem qary_entropy_pos (q : ℕ) (p : ℝ) (hq : q = (Fintype.card α))
     (hp : 0 < p ∧ p ≤ 1 - 1 / (q : ℝ)) :

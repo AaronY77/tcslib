@@ -33,6 +33,7 @@ namespace Codeword
 variable {α : Type*} [Fintype α] [Nonempty α] [DecidableEq α] [Field α]
 variable {n k m : ℕ}
 
+omit [Nonempty α] in
 /-- For a linear code, minimum distance equals minimum nonzero Hamming weight. -/
 lemma Linear_Code_dist_eq_min_weight {m d} (C : Code n α) (h_linear : Linear_Code' C m)
     (h : distance C d) :
@@ -69,6 +70,7 @@ noncomputable def uniform_vector_dist (n : ℕ) (α : Type*) [Fintype α] [Decid
     (Codeword n α) → ℝ :=
   fun _ => 1 / ((Fintype.card α) ^ n)
 
+omit [Nonempty α] in
 /-- The set of matrices `G` such that `G·x = v` is finite. -/
 theorem finite_matrix_dist (n k : ℕ) (v : Codeword n α) (x : Codeword k α) :
     Set.Finite { G : Matrix (Fin n) (Fin k) α | Matrix.mulVec G x = v } := by {
