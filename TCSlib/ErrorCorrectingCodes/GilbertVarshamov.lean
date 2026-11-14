@@ -1,4 +1,12 @@
+/-
+Copyright (c) 2026 TCSlib contributors. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+-/
 import TCSlib.ErrorCorrectingCodes.LinearCodes
+
+set_option maxHeartbeats 0
+set_option relaxedAutoImplicit false
+set_option autoImplicit false
 
 set_option linter.unusedSectionVars false
 
@@ -31,6 +39,11 @@ The proof proceeds via a probabilistic argument:
 * `existence_bound` : union-bound count of bad generator matrices.
 * `gv_bound` : existence of a good generator matrix satisfying the GV condition.
 
+## References
+
+* [GRS25] V. Guruswami, A. Rudra, M. Sudan, *Essential Coding Theory*, draft textbook,
+  2025/26.
+
 -/
 
 open Set Filter Asymptotics Finset
@@ -42,7 +55,12 @@ variable {α : Type*} [Fintype α] [Nonempty α] [DecidableEq α] [Field α]
 variable {n k : ℕ}
 
 /-- **Probabilistic bound**: for any nonzero message `x ∈ αᵏ`, the fraction of `n×k` matrices
-    `G` for which `G·x` has Hamming weight less than `d` is at most `Vol(n,d−1)/|α|ⁿ`. -/
+    `G` for which `G·x` has Hamming weight less than `d` is at most `Vol(n,d−1)/|α|ⁿ`.
+    [GRS25, proof of Thm 4.2.1].
+
+    **Proof sketch.** The matrices G with weight(G·x) < d are exactly those with G·x in the ball
+    of radius d − 1 around 0. By `uniformity_lemma` each target v is hit by the same number of
+    matrices, so the fraction is (number of v in the ball)/|α|ⁿ. -/
 theorem prob_leq_ball_size (x : Codeword k α) (d : ℕ) (h_k : k ≥ 1) (h_x : x ≠ 0) (h_d : d > 0) :
 ((Set.toFinset {G : (Matrix (Fin n) (Fin k) α) | weight (Matrix.mulVec G x) < d}).card : ℝ) / (Fintype.card α : ℝ)^(n*k) ≤
 ((hamming_ball (d-1) (zero : Codeword n α)).card : ℝ) / (Fintype.card α : ℝ)^n := by {
@@ -233,7 +251,10 @@ theorem prob_leq_ball_size (x : Codeword k α) (d : ℕ) (h_k : k ≥ 1) (h_x : 
 
 /-- **Union bound**: the number of `n×k` generator matrices `G` for which some nonzero message
     `x` is sent to a codeword of weight less than `d` is at most
-    `(|α|ᵏ − 1) · |α|^(nk−n) · Vol(n, d−1)`. -/
+    `(|α|ᵏ − 1) · |α|^(nk−n) · Vol(n, d−1)`. [GRS25, proof of Thm 4.2.1].
+
+    **Proof sketch.** Union bound over the |α|ᵏ − 1 nonzero messages x, applying
+    `prob_leq_ball_size` to each. -/
 theorem existence_bound (d: ℕ) (h_k : k ≥ 1) (h_d : d > 0) :
 (Set.toFinset {G : (Matrix (Fin n) (Fin k) α) | ∃ (x : Codeword k α), x ≠ 0 ∧ weight (Matrix.mulVec G x) < d}).card ≤
 ((Fintype.card α)^k - 1) * (Fintype.card α)^(n*k - n) * ((hamming_ball (d-1) (zero : Codeword n α)).card) := by {
@@ -295,7 +316,14 @@ theorem existence_bound (d: ℕ) (h_k : k ≥ 1) (h_d : d > 0) :
 
 /-- **Gilbert–Varshamov bound**: if `k ≤ n − ⌈log_q Vol(n, d−1)⌉ − 1`, then there exists
     an `n×k` generator matrix `G` such that every nonzero message is mapped to a codeword
-    of Hamming weight at least `d`. -/
+    of Hamming weight at least `d`.
+    [GRS25, Thm 4.2.1]. Deviation: a finite-length statement for random linear codes, with the
+    dimension condition k ≤ n − ⌈log_q Vol(n, d−1)⌉ − 1 in place of the asymptotic rate 1 −
+    H_q(δ) − ε.
+
+    **Proof sketch.** The dimension condition makes |α|^{k} · Vol(n, d−1) < |α|ⁿ, so the union
+    bound (`existence_bound`) counts strictly fewer bad matrices than there are matrices in
+    total. Hence some G sends every nonzero message to a word of weight at least d. -/
 theorem gv_bound (n k q d : ℕ) (h_q : q = (Fintype.card α)) (h_k : k ≤ n - ((Nat.clog q) (hamming_ball (d-1) (zero : Codeword n α)).card) - 1):
 (Set.toFinset {G : (Matrix (Fin n) (Fin k) α) | ∀ (x : Codeword k α), x ≠ 0 → weight (Matrix.mulVec G x) ≥ d}).card ≥ 1 := by {
   set bc := (hamming_ball (d-1) (zero : Codeword n α)).card with h_bc_def

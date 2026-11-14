@@ -1,4 +1,12 @@
+/-
+Copyright (c) 2026 TCSlib contributors. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+-/
 import TCSlib.ErrorCorrectingCodes.Basic
+
+set_option maxHeartbeats 0
+set_option relaxedAutoImplicit false
+set_option autoImplicit false
 
 /-!
 # Singleton Bound
@@ -14,7 +22,11 @@ distance `d` over an alphabet `α` satisfies
 
 ## References
 
-* R. Singleton, "Maximum distance q-nary codes", *IEEE Trans. Inf. Theory* 10(2):116–118, 1964.
+* [GRS25] V. Guruswami, A. Rudra, M. Sudan, *Essential Coding Theory*, draft textbook,
+  2025/26.
+* [Sin64] R. Singleton, "Maximum distance q-nary codes", *IEEE Trans. Inf. Theory*
+  10(2):116–118, 1964.
+
 -/
 
 set_option linter.unusedSectionVars false
@@ -30,9 +42,9 @@ variable {n k : ℕ}
 
 omit [Field α] in
 /-- **Singleton bound**: every code of block-length `n` and minimum distance `d` has at most
-    `|α|^(n - d + 1)` codewords.
+    `|α|^(n - d + 1)` codewords. [GRS25, Thm 4.3.1], [Sin64].
 
-    Proof sketch: project each codeword onto its first `n - d + 1` coordinates.
+    **Proof sketch.** project each codeword onto its first `n - d + 1` coordinates.
     Two distinct codewords in `C` must have distinct projections (otherwise their distance
     would be less than `d`), so `|C|` is at most the number of possible projections. -/
 theorem singleton_bound (C : Code n α) (d : ℕ) (h : distance C d) :

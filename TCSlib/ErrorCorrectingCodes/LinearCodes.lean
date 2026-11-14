@@ -1,4 +1,12 @@
+/-
+Copyright (c) 2026 TCSlib contributors. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+-/
 import TCSlib.ErrorCorrectingCodes.Basic
+
+set_option maxHeartbeats 0
+set_option relaxedAutoImplicit false
+set_option autoImplicit false
 
 set_option linter.unusedSectionVars false
 
@@ -23,6 +31,11 @@ Gilbert–Varshamov existence argument.
 * `uniformity_lemma` : for any nonzero `x ∈ αᵏ`, the output `G·x` is uniformly distributed
   over `αⁿ` when `G` is a uniformly random `n×k` matrix over `α`.
 
+## References
+
+* [GRS25] V. Guruswami, A. Rudra, M. Sudan, *Essential Coding Theory*, draft textbook,
+  2025/26.
+
 -/
 
 open Set Filter Asymptotics Finset
@@ -34,7 +47,11 @@ variable {α : Type*} [Fintype α] [Nonempty α] [DecidableEq α] [Field α]
 variable {n k m : ℕ}
 
 omit [Nonempty α] in
-/-- For a linear code, minimum distance equals minimum nonzero Hamming weight. -/
+/-- For a linear code, minimum distance equals minimum nonzero Hamming weight. [GRS25, §2.3].
+
+    **Proof sketch.** Since 0 = G·0 is a codeword, a nonzero codeword c has weight d(c, 0) ≥ d.
+    Conversely, two codewords c₁ = G·x₁, c₂ = G·x₂ at distance d give the codeword c₁ − c₂ =
+    G·(x₁ − x₂), whose weight is d(c₁, c₂) = d. -/
 lemma Linear_Code_dist_eq_min_weight {m d} (C : Code n α) (h_linear : Linear_Code' C m)
     (h : distance C d) :
     (∀ c ∈ C, c ≠ 0 → weight c ≥ d) ∧ (∃ c ∈ C, weight c = d) := by {
@@ -97,7 +114,12 @@ def get_matrix_row (n k : ℕ) (M : Matrix (Fin n) (Fin k) α) (i : Fin n) :
   Matrix.of (fun _ j => (M i) j)
 
 /-- **Uniformity Lemma**: for any nonzero `x ∈ αᵏ`, applying a uniformly random `n×k` matrix
-    over `α` to `x` yields the uniform distribution over `αⁿ`. -/
+    over `α` to `x` yields the uniform distribution over `αⁿ`. [GRS25, proof of Thm 4.2.1].
+
+    **Proof sketch.** G·x = v splits into one condition per row: row i of G must satisfy ⟨gᵢ, x⟩
+    = vᵢ. Because x is nonzero, each such linear condition on a row has exactly |α|^{k−1}
+    solutions, and the rows are independent, so exactly |α|^{n(k−1)} matrices map x to v, the
+    same count for every v. -/
 theorem uniformity_lemma (n k : ℕ) (x : Codeword k α) (h_x : x ≠ zero) (h_k : k ≥ 1) :
     matrix_dist n k x = uniform_vector_dist n α := by {
 

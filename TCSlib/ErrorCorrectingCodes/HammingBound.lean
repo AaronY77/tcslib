@@ -1,4 +1,12 @@
+/-
+Copyright (c) 2026 TCSlib contributors. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+-/
 import TCSlib.ErrorCorrectingCodes.Basic
+
+set_option maxHeartbeats 0
+set_option relaxedAutoImplicit false
+set_option autoImplicit false
 
 set_option linter.unusedSectionVars false
 
@@ -19,6 +27,11 @@ radius `t`.
 * `hamming_ball_non_intersect` : balls of radius `⌊(d-1)/2⌋` around distinct codewords
   of a code with minimum distance `d` are disjoint.
 * `hamming_bound` : the Hamming (sphere-packing) bound.
+
+## References
+
+* [GRS25] V. Guruswami, A. Rudra, M. Sudan, *Essential Coding Theory*, draft textbook,
+  2025/26.
 
 -/
 
@@ -74,7 +87,7 @@ private lemma card_diffSet_eq (c : Codeword n α) (S : Finset (Fin n)) :
 omit [Nonempty α] in
 omit [Field α] in
 /-- **Sphere size**: for any centre `c`, exactly `C(n,d) · (|α|-1)^d` codewords lie at Hamming
-    distance exactly `d` from `c`.
+    distance exactly `d` from `c`. [GRS25, Def 3.3.2] (the summands of the volume formula).
 
     **Proof sketch.** Group the words at distance `d` by the set `S` of positions where they
     differ from `c`; `S` ranges over the `C(n,d)` subsets of size `d`, and each group has
@@ -111,7 +124,7 @@ lemma hamming_sphere_card (c : Codeword n α) (d : ℕ) :
 omit [Nonempty α] in
 omit [Field α] in
 /-- **Volume formula**: the Hamming ball of radius `l` centred at any codeword has exactly
-    `Σ_{i=0}^{l} C(n,i) · (|α|-1)^i` elements. -/
+    `Σ_{i=0}^{l} C(n,i) · (|α|-1)^i` elements. [GRS25, Def 3.3.2]. -/
 theorem hamming_ball_size (n l : ℕ) :
     ∀ c : Codeword n α,
       (hamming_ball l c).card =
@@ -177,7 +190,12 @@ theorem hamming_ball_size (n l : ℕ) :
 omit [Nonempty α] in
 omit [Field α] in
 /-- Hamming balls of radius `⌊(d-1)/2⌋` around distinct codewords of a code with minimum
-    distance `d` are disjoint: no point can lie within that radius of two distinct codewords. -/
+    distance `d` are disjoint: no point can lie within that radius of two distinct codewords.
+    [GRS25, proof of Thm 1.7.2].
+
+    **Proof sketch.** Suppose a word lies within distance ⌊(d−1)/2⌋ of two distinct codewords.
+    By the triangle inequality the two codewords are then within distance 2⌊(d−1)/2⌋ ≤ d − 1 of
+    each other, contradicting minimum distance d. -/
 lemma hamming_ball_non_intersect {d} (C : Code n α) (h : distance C d) (h' : 0 < d) :
     ∀ c₁ c₂ : Codeword n α, (c₁ ∈ C ∧ c₂ ∈ C ∧ c₁ ≠ c₂) →
       ∀ c' : Codeword n α,
@@ -258,7 +276,12 @@ omit [Nonempty α] in
 omit [Field α] in
 /-- **Hamming bound** (sphere-packing bound): a code `C` of block-length `n` and minimum
     distance `d` over an alphabet `α` with `|α| > 1` satisfies
-    `|C| ≤ |α|^n / Vol(n, ⌊(d-1)/2⌋)`. -/
+    `|C| ≤ |α|^n / Vol(n, ⌊(d-1)/2⌋)`. [GRS25, Thm 1.7.2].
+
+    **Proof sketch.** The balls of radius ⌊(d−1)/2⌋ around the codewords are pairwise disjoint
+    (`hamming_ball_non_intersect`), and each has exactly Vol(n, ⌊(d−1)/2⌋) elements
+    (`hamming_ball_size`). Their disjoint union sits inside the |α|ⁿ words of length n, so |C| ·
+    Vol(n, ⌊(d−1)/2⌋) ≤ |α|ⁿ; divide. -/
 theorem hamming_bound (n d : ℕ) (C : Code n α) (h : distance C d) (h'' : Fintype.card α > 1)
     (hd : 0 < d) :
     C.card ≤ Fintype.card α ^ n /

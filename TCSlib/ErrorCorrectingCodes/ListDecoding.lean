@@ -1,6 +1,13 @@
+/-
+Copyright (c) 2026 TCSlib contributors. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+-/
 import TCSlib.ErrorCorrectingCodes.Entropy
 
 set_option maxHeartbeats 0
+set_option relaxedAutoImplicit false
+set_option autoImplicit false
+
 set_option linter.unusedSectionVars false
 
 /-!
@@ -28,7 +35,10 @@ that are list-decodable with radius `ρ` and list size `L`.
 
 ## References
 
-* V. Guruswami, A. Rudra, M. Sudan, "Essential Coding Theory", Chapter on List Decoding.
+* [GRS25] V. Guruswami, A. Rudra, M. Sudan, *Essential Coding Theory*, draft textbook,
+  2025/26.
+* [GHSZ02] V. Guruswami, J. Håstad, M. Sudan, D. Zuckerman, "Combinatorial bounds for list
+  decoding", *IEEE Trans. Inf. Theory* 48(5):1021–1034, 2002.
 
 -/
 
@@ -41,7 +51,7 @@ variable {α : Type*} [Fintype α] [Nonempty α] [DecidableEq α] [Field α]
 variable {n k : ℕ}
 
 /-- A code `C` is `(ρ, L)`-list-decodable if every Hamming ball of radius `⌊ρn⌋` contains
-    at most `L` codewords of `C`. -/
+    at most `L` codewords of `C`. [GHSZ02, §1]. -/
 def list_decodable (ρ : ℝ) (hρ₁: 0 ≤ ρ) (hρ₂: ρ ≤ 1) (n L : ℕ) (hL : L ≥ 1) (C : Code n α) : Prop :=
   (∀ y : Codeword n α, (hamming_ball (Nat.floor (ρ*n)) y ∩ C).card ≤ L)
 
@@ -49,7 +59,12 @@ omit [Nonempty α] in
 omit [Field α] in
 /-- **Existence of list-decodable codes**: if the ball volume `V` and code size `M` satisfy
     the given counting inequality, then there exists a code `C` of size `M` that is
-    `(p, L)`-list-decodable. -/
+    `(p, L)`-list-decodable. [GHSZ02, proof of Thm 5].
+
+    **Proof sketch.** Count M-subsets of words. A subset fails list decodability if some ball
+    contains L + 1 of its elements; for a fixed centre there are at most C(V, L+1) · C(|α|ⁿ −
+    (L+1), M − (L+1)) such subsets. Summing over the |α|ⁿ centres gives fewer than C(|α|ⁿ, M)
+    bad subsets, so a good one exists. -/
 lemma exists_listDecodable_code (n L M : ℕ) (p : ℝ)
   (hp1 : 0 ≤ p) (hp2 : p ≤ 1) (hL : 1 ≤ L)
   (V : ℕ)
@@ -91,7 +106,10 @@ lemma exists_listDecodable_code (n L M : ℕ) (p : ℝ)
     · simp +decide [ Finset.card_univ ];
     · intro C hC; specialize h_ineq C; aesop;
 
-/-- **Binomial ratio bound**: `C(N−k, M−k) / C(N, M) ≤ (M/N)ᵏ`. -/
+/-- **Binomial ratio bound**: `C(N−k, M−k) / C(N, M) ≤ (M/N)ᵏ`.
+
+    **Proof sketch.** Write the ratio as the product ∏_{i<k} (M − i)/(N − i) and bound each
+    factor by M/N. -/
 lemma binom_ratio_bound (N M k : ℕ) (hM : M ≤ N) (hk : k ≤ M) :
   (Nat.choose (N - k) (M - k) : ℝ) / (Nat.choose N M) ≤ ((M : ℝ) / N) ^ k := by
     have h_prod : ((Nat.choose (N - k) (M - k)) : ℝ) / (Nat.choose N M) = Finset.prod (Finset.range k) (fun i => ((M - i) : ℝ) / ((N - i) : ℝ)) := by
@@ -118,7 +136,11 @@ lemma binom_ratio_bound (N M k : ℕ) (hM : M ≤ N) (hk : k ≤ M) :
 
 /-- **Counting inequality for list decoding**: for the given choice of rate `r` and ball-size
     bound `V`, the number of "bad" `M`-subsets exceeds the number of good ones only if `M` is
-    small (i.e., rate > capacity). -/
+    small (i.e., rate > capacity).
+
+    **Proof sketch.** Bound C(V, L+1) ≤ V^{L+1}/(L+1)! and use `binom_ratio_bound` for the
+    second binomial ratio; with V ≤ q^{H_q(p)n} and M ≤ q^{rn}, the product collapses to
+    q^{n}·q^{−(L+1)n/L}/(L+1)!, which is below 1. -/
 lemma listDecoding_counting_ineq
   (q : ℕ) (p : ℝ) (n L : ℕ)
   (hq : 2 ≤ q)
@@ -163,9 +185,15 @@ lemma listDecoding_counting_ineq
 
 /-- **List-decoding capacity theorem**: for any `0 < ρ ≤ 1 − 1/q` and `L ≥ 1`, there exist
     codes of rate `r = 1 − H_q(ρ) − 1/L` that are `(ρ, L)`-list-decodable.
+    [GHSZ02, Thm 5]. Deviation: stated for a general `q`-ary alphabet, where the source proves
+    the binary case.
 
     In other words, one can list-decode at any rate below the list-decoding capacity
-    `1 − H_q(ρ)` using list size `L`. -/
+    `1 − H_q(ρ)` using list size `L`.
+
+    **Proof sketch.** If M ≤ L, any code of size M is trivially (p, L)-list-decodable. Otherwise
+    bound the ball volume by q^{H_q(p)n} (`hamming_ball_size_asymptotic_upper_bound`), check the
+    counting inequality (`listDecoding_counting_ineq`), and apply `exists_listDecodable_code`. -/
 theorem list_decoding_capacity
   (q : ℕ) (p : ℝ) (hq : q = (Fintype.card α)) (hp : 0 < p ∧ p ≤ 1 - 1/q)
   (L : ℕ) (hL : 1 ≤ L) :
@@ -191,7 +219,7 @@ theorem list_decoding_capacity
   have hq_ge_1 : (1 : ℝ) ≤ (q : ℝ) := by linarith
 
   have hr : r ≤ 1 := by
-    have hH : 0 < qaryEntropy q p := qary_entropy_pos q p hq hp
+    have hH : 0 < qaryEntropy q p := qary_entropy_pos q p hq2 hp
     have hL0 : 0 ≤ 1 / (L : ℝ) := by
       have : (0 : ℝ) < (L : ℝ) := by
         exact_mod_cast (lt_of_lt_of_le (Nat.succ_pos 0) hL)

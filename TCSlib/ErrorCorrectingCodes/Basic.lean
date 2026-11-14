@@ -1,3 +1,7 @@
+/-
+Copyright (c) 2026 TCSlib contributors. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+-/
 import Mathlib.Logic.Equiv.Fin.Basic
 import Mathlib.Analysis.SpecificLimits.Normed
 import Mathlib.Data.Nat.Basic
@@ -32,6 +36,10 @@ import Mathlib.Data.Nat.Choose.Cast
 import Mathlib.Order.Filter.Basic
 import Mathlib.Order.Disjoint
 
+set_option maxHeartbeats 0
+set_option relaxedAutoImplicit false
+set_option autoImplicit false
+
 /-!
 # Error-Correcting Codes — Core Definitions
 
@@ -55,6 +63,11 @@ alphabet `α`.
 ## Main Results
 
 * `dist_le_length` : the minimum distance of a code is at most its block length.
+
+## References
+
+* [GRS25] V. Guruswami, A. Rudra, M. Sudan, *Essential Coding Theory*, draft textbook,
+  2025/26.
 
 -/
 
@@ -84,12 +97,12 @@ def sub (c₁ c₂ : Codeword n α) : Codeword n α := fun i ↦ (c₁ i - c₂ 
 @[simp]
 def zero : Codeword n α := fun (_ : Fin n) ↦ 0
 
-/-- A code of block-length `n` over `α`: a finite set of codewords. -/
+/-- A code of block-length `n` over `α`: a finite set of codewords. [GRS25, Def 1.2.1]. -/
 abbrev Code (n : ℕ) (α : Type*) [Fintype α] [DecidableEq α] := Finset (Codeword n α)
 
 /-- A code `C` is *linear* with generator matrix `G : Fin n × Fin m → α` if `C` is
-    exactly the image of the linear map `G · -`. -/
-def Linear_Code (C : Code n α) (G : Matrix (Fin n) (Fin m) α) :=
+    exactly the image of the linear map `G · -`. [GRS25, Def 2.3.1]. -/
+def Linear_Code {m} (C : Code n α) (G : Matrix (Fin n) (Fin m) α) :=
   (∀ c' : Codeword m α, Matrix.mulVec G c' ∈ C) ∧
   (∀ c ∈ C, ∃ c' : Codeword m α, c = Matrix.mulVec G c')
 
@@ -99,7 +112,8 @@ def Linear_Code' (C : Code n α) (m : ℕ) :=
     (∀ c' : Codeword m α, Matrix.mulVec G c' ∈ C) ∧
     (∀ c ∈ C, ∃ c' : Codeword m α, c = Matrix.mulVec G c')
 
-/-- The q-ary entropy function `H_q(p) = p·log_q(q-1) - p·log_q(p) - (1-p)·log_q(1-p)`. -/
+/-- The q-ary entropy function `H_q(p) = p·log_q(q-1) - p·log_q(p) - (1-p)·log_q(1-p)`.
+    [GRS25, Def 3.3.1]. -/
 noncomputable def qaryEntropy (q : ℕ) (p : ℝ) :=
   p * (Real.logb q (q-1)) - p * (Real.logb q p) - (1-p)*(Real.logb q (1 -p))
 
@@ -132,21 +146,22 @@ lemma lt_one_of_le_one_sub_inv {q : ℝ} {p : ℝ} (hq : 0 < q) (hp : p ≤ 1 - 
   have h_inv_pos : 0 < 1 / q := one_div_pos.mpr hq
   linarith
 
-/-- The Hamming distance between two codewords. -/
+/-- The Hamming distance between two codewords. [GRS25, Def 1.3.3]. -/
 def hamming_distance (c1 c2 : Codeword n α) : ℕ :=
   hammingDist c1 c2
 
 /-- `distance C d` holds when `d` is the minimum Hamming distance of code `C`: there exist
-    two distinct codewords at distance exactly `d`, and no two distinct codewords are closer. -/
+    two distinct codewords at distance exactly `d`, and no two distinct codewords are closer.
+    [GRS25, Def 1.4.1]. -/
 def distance (C : Code n α) (d : ℕ) : Prop :=
   (∃ x ∈ C, ∃ y ∈ C, x ≠ y ∧ hamming_distance x y = d) ∧
   (∀ z ∈ C, ∀ w ∈ C, z ≠ w → hamming_distance z w ≥ d)
 
-/-- The rate of a code: `log_{|α|}(|C|) / n`. -/
+/-- The rate of a code: `log_{|α|}(|C|) / n`. [GRS25, Def 1.2.4]. -/
 noncomputable def rate (C : Code n α) : ℝ :=
   Real.log C.card / (n * Real.log (Fintype.card α))
 
-/-- The Hamming weight of a codeword: its distance from the all-zeros word. -/
+/-- The Hamming weight of a codeword: its distance from the all-zeros word. [GRS25, Def 1.5.1]. -/
 def weight (c : Codeword n α) : ℕ := hamming_distance c zero
 
 /-- `max_size n d A` asserts that `A` is the maximum size of any code of block-length `n` and
@@ -170,7 +185,7 @@ lemma dist_le_length (C : Code n α) (d : ℕ) (h : distance C d) : d ≤ n := b
   exact hle
 
 /-- The Hamming ball of radius `l` centred at codeword `c`: the set of codewords within
-    Hamming distance `l` of `c`. -/
+    Hamming distance `l` of `c`. [GRS25, Def 1.6.1]. -/
 @[simp]
 def hamming_ball (l : ℕ) (c : Codeword n α) : Finset (Codeword n α) :=
   {c' : Codeword n α | hamming_distance c' c ≤ l}.toFinset

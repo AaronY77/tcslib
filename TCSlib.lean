@@ -1,14 +1,4 @@
-import TCSlib.ErrorCorrectingCodes.Basic
-import TCSlib.ErrorCorrectingCodes.SingletonBound
-import TCSlib.ErrorCorrectingCodes.HammingBound
-import TCSlib.ErrorCorrectingCodes.Entropy
-import TCSlib.ErrorCorrectingCodes.LinearCodes
-import TCSlib.ErrorCorrectingCodes.GilbertVarshamov
-import TCSlib.ErrorCorrectingCodes.ListDecoding
-import TCSlib.ErrorCorrectingCodes.QuantumSingleton
-import TCSlib.ErrorCorrectingCodes.QuantumHamming
-import TCSlib.ErrorCorrectingCodes.JohnsonBound
-import TCSlib.ErrorCorrectingCodes.MRRW
+import TCSlib.ErrorCorrectingCodes
 
 import TCSlib.BooleanAnalysis.BLR
 import TCSlib.BooleanAnalysis.Basic

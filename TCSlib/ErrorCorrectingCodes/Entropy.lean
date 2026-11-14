@@ -1,5 +1,13 @@
+/-
+Copyright (c) 2026 TCSlib contributors. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+-/
 import TCSlib.ErrorCorrectingCodes.Basic
 import TCSlib.ErrorCorrectingCodes.HammingBound
+
+set_option maxHeartbeats 0
+set_option relaxedAutoImplicit false
+set_option autoImplicit false
 
 set_option linter.unusedSectionVars false
 
@@ -19,6 +27,11 @@ and provides the key binomial coefficient lower bound used in the Gilbert–Vars
   grows at least as fast as `q^(H_q(p)·n - ε(n))` where `ε = o(n)`.
 * `qary_entropy_pos` : the q-ary entropy is positive for `0 < p ≤ 1 - 1/q`.
 
+## References
+
+* [GRS25] V. Guruswami, A. Rudra, M. Sudan, *Essential Coding Theory*, draft textbook,
+  2025/26.
+
 -/
 
 open Set Filter Asymptotics Finset
@@ -32,7 +45,12 @@ variable {x : ℝ}
 
 omit [Field α] in
 /-- **Asymptotic upper bound on ball size**: for `0 < p ≤ 1 - 1/q`, the Hamming ball of
-    radius `⌊np⌋` has at most `q^(H_q(p)·n)` elements. -/
+    radius `⌊np⌋` has at most `q^(H_q(p)·n)` elements. [GRS25, Prop 3.3.3(i)].
+
+    **Proof sketch.** Expand 1 = (p + (1 − p))ⁿ by the binomial theorem and keep only the terms
+    with i ≤ pn. Since p/((q−1)(1−p)) ≤ 1 when p ≤ 1 − 1/q, each kept term C(n,i)(q−1)ⁱ is at
+    least q^{−H_q(p)n} times the corresponding binomial term, which gives Vol(n, ⌊pn⌋) ≤
+    q^{H_q(p)n}. -/
 theorem hamming_ball_size_asymptotic_upper_bound (q n : ℕ) (p : ℝ)
     (hq : q = Fintype.card α) (hα : Nontrivial α)
     (hp : 0 < p ∧ p ≤ 1 - 1/q) :
@@ -431,7 +449,11 @@ private lemma stirling_comb_bound
 set_option maxHeartbeats 800000 in
 /-- **Binomial lower bound**: there exists `ε = o(n)` such that for all large `n`,
     `C(n,⌊np⌋) · (q-1)^(pn) ≥ q^(H_q(p)·n - ε(n))`.
-    This is a key ingredient in the Gilbert–Varshamov bound. -/
+    This is a key ingredient in the Gilbert–Varshamov bound. [GRS25, proof of Prop 3.3.3(ii)].
+
+    **Proof sketch.** Apply Stirling's formula to n!, ⌊pn⌋! and (n − ⌊pn⌋)!. The resulting
+    estimate of C(n, ⌊pn⌋)(q−1)^{pn} is q^{H_q(p)n} up to a factor that is polynomial in n;
+    taking log_q, that factor becomes the error term ε(n) = O(log n) = o(n). -/
 lemma binomial_coef_asymptotic_lower_bound' {q: ℕ} {p : ℝ} (hp : 0 < p ∧ p < 1) (hq : 2 ≤ q) :
     ∃ (ε : ℕ → ℝ),
       Asymptotics.IsLittleO atTop ε (fun n ↦ (n: ℝ)) ∧
@@ -904,15 +926,16 @@ lemma binomial_coef_asymptotic_lower_bound' {q: ℕ} {p : ℝ} (hp : 0 < p ∧ p
               exact mul_le_mul_of_nonneg_left hcb' (mul_pos h1_pos h2_pos).le
 }
 
-omit [Nonempty α] in
-/-- The q-ary entropy `H_q(p)` is strictly positive for `0 < p ≤ 1 - 1/q`. -/
-theorem qary_entropy_pos (q : ℕ) (p : ℝ) (hq : q = (Fintype.card α))
+/-- The q-ary entropy `H_q(p)` is strictly positive for `0 < p ≤ 1 - 1/q`.
+
+    **Proof sketch.** Work with natural logarithms and divide by log q > 0 at the end. The
+    binary-entropy part −p log p − (1 − p) log(1 − p) is strictly positive because 0 < p < 1,
+    and p log(q − 1) ≥ 0 because q ≥ 2. -/
+theorem qary_entropy_pos (q : ℕ) (p : ℝ) (hq : 2 ≤ q)
     (hp : 0 < p ∧ p ≤ 1 - 1 / (q : ℝ)) :
     0 < p * Real.logb (q : ℝ) ((q : ℝ) - 1) - p * Real.logb (q : ℝ) p -
         (1 - p) * Real.logb (q : ℝ) (1 - p) := by
-  have hq_two : 2 ≤ q := by
-    rw [hq]
-    exact Nat.succ_le_iff.mpr (by simpa using Fintype.one_lt_card)
+  have hq_two : 2 ≤ q := hq
   have hq_1 : (1 : ℝ) < (q : ℝ) := natCast_one_lt_of_two_le hq_two
   have hqpos : (0 : ℝ) < (q : ℝ) := natCast_pos_of_two_le hq_two
   have hp_1 : p < 1 := lt_one_of_le_one_sub_inv hqpos hp.2
