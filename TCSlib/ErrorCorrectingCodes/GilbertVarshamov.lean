@@ -60,7 +60,7 @@ variable {n k : ℕ}
 
     **Proof sketch.** The matrices G with weight(G·x) < d are exactly those with G·x in the ball
     of radius d − 1 around 0. By `uniformity_lemma` each target v is hit by the same number of
-    matrices, so the fraction is (number of v in the ball)/|α|ⁿ. -/
+    matrices, so the fraction of such G is at most (number of v in the ball)/|α|ⁿ. -/
 theorem prob_leq_ball_size (x : Codeword k α) (d : ℕ) (h_k : k ≥ 1) (h_x : x ≠ 0) (h_d : d > 0) :
 ((Set.toFinset {G : (Matrix (Fin n) (Fin k) α) | weight (Matrix.mulVec G x) < d}).card : ℝ) / (Fintype.card α : ℝ)^(n*k) ≤
 ((hamming_ball (d-1) (zero : Codeword n α)).card : ℝ) / (Fintype.card α : ℝ)^n := by {
@@ -317,7 +317,7 @@ theorem existence_bound (d: ℕ) (h_k : k ≥ 1) (h_d : d > 0) :
 /-- **Gilbert–Varshamov bound**: if `k ≤ n − ⌈log_q Vol(n, d−1)⌉ − 1`, then there exists
     an `n×k` generator matrix `G` such that every nonzero message is mapped to a codeword
     of Hamming weight at least `d`.
-    [GRS25, Thm 4.2.1]. Deviation: a finite-length statement for random linear codes, with the
+    [GRS25, Thm 4.2.1]. Deviation: a finite-length existence statement for linear codes, with the
     dimension condition k ≤ n − ⌈log_q Vol(n, d−1)⌉ − 1 in place of the asymptotic rate 1 −
     H_q(δ) − ε.
 

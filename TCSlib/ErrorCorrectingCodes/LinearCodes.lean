@@ -47,7 +47,7 @@ variable {α : Type*} [Fintype α] [Nonempty α] [DecidableEq α] [Field α]
 variable {n k m : ℕ}
 
 omit [Nonempty α] in
-/-- For a linear code, minimum distance equals minimum nonzero Hamming weight. [GRS25, §2.3].
+/-- For a linear code, minimum distance equals minimum nonzero Hamming weight. [GRS25, Prop 2.3.6].
 
     **Proof sketch.** Since 0 = G·0 is a codeword, a nonzero codeword c has weight d(c, 0) ≥ d.
     Conversely, two codewords c₁ = G·x₁, c₂ = G·x₂ at distance d give the codeword c₁ − c₂ =

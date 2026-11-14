@@ -139,8 +139,8 @@ lemma binom_ratio_bound (N M k : ℕ) (hM : M ≤ N) (hk : k ≤ M) :
     small (i.e., rate > capacity).
 
     **Proof sketch.** Bound C(V, L+1) ≤ V^{L+1}/(L+1)! and use `binom_ratio_bound` for the
-    second binomial ratio; with V ≤ q^{H_q(p)n} and M ≤ q^{rn}, the product collapses to
-    q^{n}·q^{−(L+1)n/L}/(L+1)!, which is below 1. -/
+    second binomial ratio. With V ≤ q^{H_q(p)n} and M ≤ q^{rn}, where r = 1 − H_q(p) − 1/L, the
+    whole product is at most q^{−n/L}/(L+1)!, which is below 1. -/
 lemma listDecoding_counting_ineq
   (q : ℕ) (p : ℝ) (n L : ℕ)
   (hq : 2 ≤ q)

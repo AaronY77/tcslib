@@ -48,9 +48,8 @@ omit [Field α] in
     radius `⌊np⌋` has at most `q^(H_q(p)·n)` elements. [GRS25, Prop 3.3.3(i)].
 
     **Proof sketch.** Expand 1 = (p + (1 − p))ⁿ by the binomial theorem and keep only the terms
-    with i ≤ pn. Since p/((q−1)(1−p)) ≤ 1 when p ≤ 1 − 1/q, each kept term C(n,i)(q−1)ⁱ is at
-    least q^{−H_q(p)n} times the corresponding binomial term, which gives Vol(n, ⌊pn⌋) ≤
-    q^{H_q(p)n}. -/
+    with i ≤ pn. Since p/((q−1)(1 − p)) ≤ 1 when p ≤ 1 − 1/q, each kept term C(n,i)pⁱ(1 − p)ⁿ⁻ⁱ
+    is at least C(n,i)(q−1)ⁱ · q^{−H_q(p)n}. Summing gives 1 ≥ Vol(n, ⌊pn⌋) · q^{−H_q(p)n}. -/
 theorem hamming_ball_size_asymptotic_upper_bound (q n : ℕ) (p : ℝ)
     (hq : q = Fintype.card α) (hα : Nontrivial α)
     (hp : 0 < p ∧ p ≤ 1 - 1/q) :

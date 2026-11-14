@@ -101,7 +101,7 @@ def zero : Codeword n α := fun (_ : Fin n) ↦ 0
 abbrev Code (n : ℕ) (α : Type*) [Fintype α] [DecidableEq α] := Finset (Codeword n α)
 
 /-- A code `C` is *linear* with generator matrix `G : Fin n × Fin m → α` if `C` is
-    exactly the image of the linear map `G · -`. [GRS25, Def 2.3.1]. -/
+    exactly the image of the linear map `G · -`. [GRS25, Defs 2.3.1–2.3.2]. -/
 def Linear_Code {m} (C : Code n α) (G : Matrix (Fin n) (Fin m) α) :=
   (∀ c' : Codeword m α, Matrix.mulVec G c' ∈ C) ∧
   (∀ c ∈ C, ∃ c' : Codeword m α, c = Matrix.mulVec G c')
