@@ -75,7 +75,7 @@ def sgn (b : Bool) : ℤ := if b then -1 else 1
 /-- The uniform average of `f` over all `b ∈ {0,1}^k`. -/
 def avg {k : ℕ} (f : (Fin k → Bool) → ℝ) : ℝ := (∑ b, f b) / (2 : ℝ) ^ k
 
-/-- The decoding condition of a normally decodable code [AGKM23, Def. 3.5]: for every message
+/-- The decoding condition of a normally decodable code [AGKM23, Def. 2.3]: for every message
 index `i` and every hyperedge `C ∈ Hᵢ`, the bit `bᵢ` equals `∏_{v ∈ C} code(b)_v` for at least
 a `1/2 + ε` fraction of messages `b`. -/
 def Decodes {k n : ℕ} (L : NormalLDC k n) (code : (Fin k → Bool) → Fin n → Bool) : Prop :=
@@ -83,7 +83,7 @@ def Decodes {k n : ℕ} (L : NormalLDC k n) (code : (Fin k → Bool) → Fin n �
     (1 / 2 + L.epsilon) * (2 : ℝ) ^ k ≤
       ((univ.filter fun b : Fin k → Bool => sgn (b i) = ∏ v ∈ C, sgn (code b v)).card : ℝ)
 
-/-- A `q`-query normally decodable code [AGKM23, Def. 3.5 with `3` replaced by `q`]: `q`-uniform
+/-- A `q`-query normally decodable code [AGKM23, Def. 2.3 with `3` replaced by `q`]: `q`-uniform
 matchings `Hᵢ` with at least `δn` hyperedges each, together with a code satisfying the decoding
 condition. -/
 structure NormalLDCq (q k n : ℕ) where
@@ -117,7 +117,7 @@ theorem main_theorem_ldc_lower_bound :
       (k : ℝ) ^ 3 ≤ C * n * Real.log n ^ 6 / (L.epsilon ^ 16 * L.delta ^ 16) := by
   sorry
 
-/-- **Even-`q` lower bound, normal form** [AGKM23, thm:knownlowerbound for normally decodable
+/-- **Even-`q` lower bound, normal form** [AGKM23, Thm. 5.1(1) for normally decodable
 codes]: for each even `q ≥ 2` there is a constant `C`, depending only on `q`, such that every
 `(q, δ, ε)`-normally decodable code satisfies `k ≤ C · n^{1-2/q} · log n / (ε² δ²)`. -/
 theorem even_q_ldc_lower_bound (q : ℕ) (hq : 2 ≤ q) (hq_even : Even q) :
@@ -125,7 +125,7 @@ theorem even_q_ldc_lower_bound (q : ℕ) (hq : 2 ≤ q) (hq_even : Even q) :
       (k : ℝ) ≤ C * (n : ℝ) ^ (1 - 2 / (q : ℝ)) * Real.log n / (L.epsilon ^ 2 * L.delta ^ 2) := by
   sorry
 
-/-- **High-value observation** [AGKM23, eq. (vallowerbound)]: for a normally decodable code,
+/-- **High-value observation** [AGKM23, eq. (1)]: for a normally decodable code,
 the expected value `𝔼_b[val(ψ_b)]` of the normalized 3-XOR polynomial is at least `2ε`.
 
 **Proof sketch.** Evaluate each polynomial at the signed encoding of its message. The
@@ -244,7 +244,7 @@ theorem high_value_observation {k n : ℕ} (L : NormalLDC k n)
       _ ≤ _ := sum_le_sum fun b _ => hMax b
   exact hAverage
 
-/-- **Hypergraph decomposition** [AGKM23, Lemma 3.3]: there are sub-hypergraphs `H'ᵢ ⊆ Hᵢ`
+/-- **Hypergraph decomposition** [AGKM23, Lemma 3.2 and Algorithm 3.5]: there are sub-hypergraphs `H'ᵢ ⊆ Hᵢ`
 whose union has every pair degree at most `d`, and every removed hyperedge contains a pair
 that is heavy (degree `> d`) in the original union. A removed hyperedge `C ⊇ p` is the edge
 `(C \ p, p)` of the bipartite graph `Gᵢ`, so this encodes the paper's correspondence between
@@ -317,7 +317,7 @@ def twoXorPoly {k n p : ℕ} (G : Fin k → Finset (Fin n × Fin p))
 def twoXorVal {k n p : ℕ} (G : Fin k → Finset (Fin n × Fin p)) (b : Fin k → Bool) : ℝ :=
   univ.sup' univ_nonempty fun xy : (Fin n → Bool) × (Fin p → Bool) => twoXorPoly G b xy.1 xy.2
 
-/-- **2-XOR refutation** [AGKM23, Lemma 3.5]: there is one absolute constant `C` such that for
+/-- **2-XOR refutation** [AGKM23, Lemma 3.3]: there is one absolute constant `C` such that for
 bipartite matchings `G₁, …, G_k` from `[n]` to `P` with `|P| ≤ nk/d`,
 `𝔼_b[val(g_b)] ≤ C · n · k · √(log n / d)`. -/
 theorem two_xor_refutation :
@@ -751,7 +751,7 @@ space. -/
 def specNorm {m p : Type*} [Fintype m] [Fintype p] [DecidableEq p] (M : Matrix m p ℝ) : ℝ :=
   ‖LinearMap.toContinuousLinearMap (Matrix.toEuclideanLin M)‖
 
-/-- **Matrix Khintchine, Rademacher series** [Tro15, Thm. 4.1.1]: for fixed real `d₁ × d₂`
+/-- **Matrix Khintchine, Rademacher series** [AGKM23, Fact 2.5] [Tro15, Thm. 4.1.1]: for fixed real `d₁ × d₂`
 matrices `B₁, …, B_k` and uniform random signs, `𝔼‖∑ bᵢ Bᵢ‖ ≤ √(2 v log(d₁ + d₂))`, where
 `v = max(‖∑ Bᵢ Bᵢᵀ‖, ‖∑ Bᵢᵀ Bᵢ‖)`. An external result, so it is a named hypothesis for
 downstream theorems rather than a theorem here. -/
