@@ -626,7 +626,15 @@ theorem spectral_norm_bound :
 
 /-- **Spectral certificate** [AGKM23, eq. (2)]: for every pruning `A`,
 `val(f_{L,R}) ≤ (N / D) · ‖A‖₂` with `N = C(2n, ℓ)` and `D = 2 · C(2n-4, ℓ-2)`.
-The hypotheses `2 ≤ ℓ ≤ 2n - 2` make `D` positive. -/
+The hypotheses `2 ≤ ℓ ≤ 2n - 2` make `D` positive.
+
+**Proof sketch.** For a sign assignment, index a vector by the level sets and give each
+coordinate the product of the signs in that set. The product of two coordinates cancels the
+signs of their common elements. Thus every surviving entry of a block contributes the sign
+product of its two clauses. With exactly `D` such entries per block, the quadratic form of the
+pruned matrix is `D · f_{L,R}(x)`. The vector has squared norm `N` because every coordinate
+has magnitude one. Cauchy–Schwarz and the operator norm bound the quadratic form by
+`N · ‖A‖₂`. Divide by `D` and maximize over sign assignments. -/
 theorem spectral_certificate_bound {k n ℓ : ℕ} (H : Fin k → Hypergraph n)
     (huni : ∀ i, (H i).IsUniform 3) (hmatch : ∀ i, (H i).IsMatching) (inL b : Fin k → Bool)
     (A : Fin k → Finset (Fin n) → Finset (Fin n) → Matrix (LevelSet n ℓ) (LevelSet n ℓ) ℝ)
@@ -634,7 +642,159 @@ theorem spectral_certificate_bound {k n ℓ : ℕ} (H : Fin k → Hypergraph n)
     derivedVal H b inL ≤
       ((2 * n).choose ℓ : ℝ) / (2 * (2 * n - 4).choose (ℓ - 2)) *
         specNorm (prunedMatrix H inL A b) := by
-  sorry
+  classical
+  let N : ℝ := (2 * n).choose ℓ
+  let D : ℝ := 2 * ((2 * n - 4).choose (ℓ - 2) : ℝ)
+  let score (x : Fin n → Bool) (C : Finset (Fin n)) := ∏ v ∈ C, (sgn (x v) : ℝ)
+  let lifted (x : Fin n → Bool) (S : Finset (DoubleCopy n)) := ∏ v ∈ S, (sgn (x v.1) : ℝ)
+  let z (x : Fin n → Bool) (S : LevelSet n ℓ) := lifted x S.1
+  let quad (x : Fin n → Bool) (M : Matrix (LevelSet n ℓ) (LevelSet n ℓ) ℝ) :=
+    ∑ S, ∑ T, z x S * M S T * z x T
+  have hPositive : 0 < D := by
+    have hChoose : (0 : ℝ) < ((2 * n - 4).choose (ℓ - 2) : ℝ) :=
+      Nat.cast_pos.mpr (Nat.choose_pos (by omega))
+    exact mul_pos (by norm_num) hChoose
+  have hCard : (Fintype.card (LevelSet n ℓ) : ℝ) = N := by
+    have h : Fintype.card (LevelSet n ℓ) = (2 * n).choose ℓ := by
+      rw [Fintype.card_subtype]
+      have hPowerset :
+          (univ : Finset (Finset (DoubleCopy n))).filter (fun S => S.card = ℓ) =
+            (univ : Finset (DoubleCopy n)).powersetCard ℓ := by
+        ext S
+        simp
+      rw [hPowerset, card_powersetCard]
+      simp [Fintype.card_prod, Nat.mul_comm]
+    exact congrArg (fun a : ℕ => (a : ℝ)) h
+  -- A sign product squares to one, so common elements cancel.
+  have hSquare (x : Fin n → Bool) (S : Finset (DoubleCopy n)) :
+      lifted x S * lifted x S = 1 := by
+    dsimp only [lifted]
+    rw [← prod_mul_distrib]
+    refine prod_eq_one fun v _ => ?_
+    cases x v.1 <;> norm_num [sgn]
+  have hDiff (x : Fin n → Bool) (S T : Finset (DoubleCopy n)) :
+      lifted x S * lifted x T = lifted x (symmDiff S T) := by
+    have hSplit (P Q : Finset (DoubleCopy n)) :
+        lifted x (P \ Q) * lifted x (P ∩ Q) = lifted x P := by
+      calc
+        _ = lifted x ((P \ Q) ∪ (P ∩ Q)) := (prod_union (disjoint_sdiff_inter P Q)).symm
+        _ = _ := congrArg (lifted x) (sdiff_union_inter P Q)
+    have hDisjoint : Disjoint (S \ T) (T \ S) := by
+      refine disjoint_left.mpr fun v hv hv' => ?_
+      exact (mem_sdiff.mp hv).2 (mem_sdiff.mp hv').1
+    have hUnion : lifted x (symmDiff S T) = lifted x (S \ T) * lifted x (T \ S) :=
+      prod_union hDisjoint
+    rw [← hSplit S T, ← hSplit T S, inter_comm T S, hUnion]
+    calc
+      _ = (lifted x (S \ T) * lifted x (T \ S)) *
+          (lifted x (S ∩ T) * lifted x (S ∩ T)) := by ring
+      _ = _ := by rw [hSquare, mul_one]
+  have hScore (x : Fin n → Bool) (C C' : Finset (Fin n))
+      (S T : LevelSet n ℓ) (h : Linked C C' S.1 T.1) :
+      z x S * z x T = score x C * score x C' := by
+    have hLeft : lifted x (liftCopy1 C) = score x C :=
+      prod_map C _ (fun v : DoubleCopy n => (sgn (x v.1) : ℝ))
+    have hRight : lifted x (liftCopy2 C') = score x C' :=
+      prod_map C' _ (fun v : DoubleCopy n => (sgn (x v.1) : ℝ))
+    change lifted x S.1 * lifted x T.1 = _
+    rw [hDiff, h.1, ← hDiff, hLeft, hRight]
+  have hSum {ι : Type} (x : Fin n → Bool) (s : Finset ι)
+      (M : ι → Matrix (LevelSet n ℓ) (LevelSet n ℓ) ℝ) :
+      quad x (∑ a ∈ s, M a) = ∑ a ∈ s, quad x (M a) := by
+    simp only [quad, Matrix.sum_apply, mul_sum, sum_mul]
+    calc
+      _ = ∑ S, ∑ a ∈ s, ∑ T, z x S * M a S T * z x T :=
+        sum_congr rfl (fun S _ => sum_comm)
+      _ = _ := sum_comm
+  have hSmul (x : Fin n → Bool) (r : ℝ) (M : Matrix (LevelSet n ℓ) (LevelSet n ℓ) ℝ) :
+      quad x (r • M) = r * quad x M := by
+    simp only [quad, Matrix.smul_apply, smul_eq_mul, mul_sum]
+    exact sum_congr rfl (fun S _ => sum_congr rfl (fun T _ => by ring))
+  -- Count the surviving entries before summing the blocks of the pruned matrix.
+  have hBlock (x : Fin n → Bool) (i : Fin k) (hi : inL i = true)
+      (j : Fin k) (hj : inL j = false) (e : Finset (Fin n)) (he : e ∈ H i)
+      (e' : Finset (Fin n)) (he' : e' ∈ H j) (u : Fin n) (hu : u ∈ e ∩ e') :
+      quad x (A i (e.erase u) (e'.erase u)) =
+        D * (score x (e.erase u) * score x (e'.erase u)) := by
+    let C := e.erase u
+    let C' := e'.erase u
+    let M := A i C C'
+    let w := score x C * score x C'
+    change (∑ S, ∑ T, z x S * M S T * z x T) = D * w
+    rw [← Fintype.sum_prod_type']
+    calc
+      _ = ∑ p : LevelSet n ℓ × LevelSet n ℓ, if M p.1 p.2 ≠ 0 then w else 0 := by
+        refine sum_congr rfl ?_
+        intro p _
+        by_cases hnz : M p.1 p.2 ≠ 0
+        · obtain hz | hEq := hA.1 i C C' p.1 p.2
+          · exact (hnz hz).elim
+          let ok := Linked C C' p.1.1 p.2.1 ∧
+            ((halfClauses H inL i).filter (· ⊆ p.1.1)).card ≤ 1 ∧
+            ((halfClauses H inL i).filter (· ⊆ p.2.1)).card ≤ 1
+          have hEntry : M p.1 p.2 = if ok then 1 else 0 := hEq
+          have hOk : ok := by
+            by_contra h
+            exact hnz (hEntry.trans (if_neg h))
+          rw [if_pos hnz, hEntry, if_pos hOk, mul_one]
+          exact hScore x C C' p.1 p.2 hOk.1
+        · rw [if_neg hnz, not_ne_iff.mp hnz, mul_zero, zero_mul]
+      _ = _ := by
+        rw [← sum_filter, sum_const, nsmul_eq_mul]
+        have hCount := hA.2 i hi j hj e he e' he' u hu
+        have hCast : ((univ.filter fun p : LevelSet n ℓ × LevelSet n ℓ =>
+            M p.1 p.2 ≠ 0).card : ℝ) = D := by
+          change _ = (2 : ℝ) * ((2 * n - 4).choose (ℓ - 2) : ℝ)
+          exact_mod_cast hCount
+        rw [hCast]
+  have hIdentity (x : Fin n → Bool) :
+      quad x (prunedMatrix H inL A b) = D * derivedPoly H b inL x := by
+    unfold prunedMatrix sumShared derivedPoly
+    simp only [hSum, hSmul, Int.cast_mul, Int.cast_prod, mul_sum]
+    refine sum_congr rfl fun i hi => sum_congr rfl fun j hj =>
+      sum_congr rfl fun e he => sum_congr rfl fun e' he' => sum_congr rfl fun u hu => ?_
+    rw [hBlock x i (mem_filter.mp hi).2 j (mem_filter.mp hj).2 e he e' he' u hu]
+    dsimp only [score]
+    ring
+  -- Apply the operator norm estimate to the vector of sign products.
+  have hOperator (x : Fin n → Bool) (M : Matrix (LevelSet n ℓ) (LevelSet n ℓ) ℝ) :
+      quad x M ≤ N * specNorm M := by
+    let v : EuclideanSpace ℝ (LevelSet n ℓ) := WithLp.toLp 2 (z x)
+    let op := LinearMap.toContinuousLinearMap (Matrix.toEuclideanLin M)
+    have hNorm : ‖v‖ ^ 2 = N := by
+      rw [EuclideanSpace.norm_sq_eq]
+      calc
+        _ = ∑ _ : LevelSet n ℓ, (1 : ℝ) := by
+          refine sum_congr rfl fun S _ => ?_
+          change ‖z x S‖ ^ 2 = 1
+          rw [Real.norm_eq_abs, sq_abs, pow_two]
+          exact hSquare x S.1
+        _ = (Fintype.card (LevelSet n ℓ) : ℝ) := by simp
+        _ = N := hCard
+    have hInner : inner ℝ v (op v) = quad x M := by
+      change inner ℝ (WithLp.toLp 2 (z x))
+        (Matrix.toEuclideanLin M (WithLp.toLp 2 (z x))) = _
+      rw [Matrix.toEuclideanLin_apply_piLp_toLp, EuclideanSpace.inner_toLp_toLp]
+      simp only [quad, Matrix.mulVec, dotProduct, star_trivial, sum_mul]
+      exact sum_congr rfl (fun S _ => sum_congr rfl (fun T _ => by ring))
+    calc
+      _ = inner ℝ v (op v) := hInner.symm
+      _ ≤ ‖v‖ * ‖op v‖ := real_inner_le_norm _ _
+      _ ≤ ‖v‖ * (‖op‖ * ‖v‖) := mul_le_mul_of_nonneg_left (op.le_opNorm _) (norm_nonneg _)
+      _ = _ := by
+        change ‖v‖ * (‖op‖ * ‖v‖) = N * ‖op‖
+        rw [← hNorm]
+        ring
+  have hBound : derivedVal H b inL ≤ N / D * specNorm (prunedMatrix H inL A b) := by
+    unfold derivedVal
+    refine (sup'_le_iff _ _).mpr fun x _ => ?_
+    have h := hOperator x (prunedMatrix H inL A b)
+    rw [hIdentity] at h
+    calc
+      _ ≤ (N * specNorm (prunedMatrix H inL A b)) / D :=
+        (le_div_iff₀ hPositive).2 (by simpa only [mul_comm D] using h)
+      _ = _ := by rw [div_mul_eq_mul_div]
+  exact hBound
 
 /-- A randomized decoder making at most `q` adaptive queries: a finite probability
 distribution over decision trees of depth at most `q`. -/
