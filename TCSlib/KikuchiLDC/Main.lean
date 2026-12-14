@@ -16,3 +16,4 @@ import TCSlib.KikuchiLDC.LDC.Decomposition
 import TCSlib.KikuchiLDC.LDC.TwoXOR
 import TCSlib.KikuchiLDC.LDC.ThreeXOR
 import TCSlib.KikuchiLDC.LDC.MainTheorem
+import TCSlib.KikuchiLDC.LDC.Faithful

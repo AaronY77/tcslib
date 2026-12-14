@@ -1,0 +1,381 @@
+/-
+Copyright (c) 2026 TCSlib contributors. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+-/
+import Mathlib.Analysis.InnerProductSpace.PiL2
+import Mathlib.InformationTheory.Hamming
+import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import Mathlib.Data.Fintype.Pi
+import Mathlib.Topology.Algebra.Module.FiniteDimension
+import TCSlib.KikuchiLDC.LDC.Defs
+import TCSlib.KikuchiLDC.LDC.Decomposition
+import TCSlib.BooleanAnalysis.DecisionTree
+
+/-!
+# Faithful statements for the Kikuchi LDC lower bound
+
+Statements of the results of [AGKM23] as the paper states them, all proved by `sorry`.
+The theorems of the same names in the sibling files state weaker claims (see each
+docstring); these are the statements their proofs should eventually establish.
+
+`NormalLDC` stores only the matchings, so the decoding condition is supplied separately
+by `Decodes`.
+
+## Main definitions
+
+* `KikuchiLDC.Faithful.Decodes`: the decoding condition of a normally decodable code.
+* `KikuchiLDC.Faithful.NormalLDCq`: a `q`-query normally decodable code.
+* `KikuchiLDC.Faithful.xorValRaw`, `KikuchiLDC.Faithful.derivedVal`,
+  `KikuchiLDC.Faithful.twoXorVal`: values of the 3-XOR, derived 4-XOR and 2-XOR polynomials.
+* `KikuchiLDC.Faithful.Linked`: the relation `S ↔^{C,C'} T` behind the Kikuchi matrix.
+* `KikuchiLDC.Faithful.kikuchiBlock`, `KikuchiLDC.Faithful.kikuchiRow`: the matrices
+  `B^{(i,C,C')}` and `Bᵢ`; `KikuchiLDC.Faithful.IsPruning` and
+  `KikuchiLDC.Faithful.prunedMatrix`: the pruned matrix `A`.
+* `KikuchiLDC.Faithful.LDC`: a `(q, δ, ε)`-locally decodable code with an adaptive decoder.
+* `KikuchiLDC.Faithful.MatrixKhintchine`: matrix Khintchine for Rademacher series, as a
+  named hypothesis.
+
+## Main results
+
+* `KikuchiLDC.Faithful.main_theorem_ldc_lower_bound`
+* `KikuchiLDC.Faithful.even_q_ldc_lower_bound`
+* `KikuchiLDC.Faithful.high_value_observation`
+* `KikuchiLDC.Faithful.hypergraph_decomposition`
+* `KikuchiLDC.Faithful.two_xor_refutation`
+* `KikuchiLDC.Faithful.three_xor_refutation`
+* `KikuchiLDC.Faithful.cauchy_schwarz_trick`
+* `KikuchiLDC.Faithful.linked_pair_count`
+* `KikuchiLDC.Faithful.row_bound_le_two_d`
+* `KikuchiLDC.Faithful.spectral_norm_bound`
+* `KikuchiLDC.Faithful.spectral_certificate_bound`
+* `KikuchiLDC.Faithful.normal_form_reduction`
+
+## References
+
+* [AGKM23] O. Alrabiah, V. Guruswami, P. Kothari, P. Manohar, *A near-cubic lower bound for
+  3-query locally decodable codes from semirandom CSP refutation*, arXiv:2308.15403.
+* [Tro15] J. A. Tropp, *An introduction to matrix concentration inequalities*,
+  arXiv:1501.01571.
+-/
+
+set_option autoImplicit false
+set_option relaxedAutoImplicit false
+
+open Finset
+
+noncomputable section
+
+namespace KikuchiLDC.Faithful
+
+/-- The `±1` value of a bit: `false` is `1` and `true` is `-1`. -/
+def sgn (b : Bool) : ℤ := if b then -1 else 1
+
+/-- The uniform average of `f` over all `b ∈ {0,1}^k`. -/
+def avg {k : ℕ} (f : (Fin k → Bool) → ℝ) : ℝ := (∑ b, f b) / (2 : ℝ) ^ k
+
+/-- The decoding condition of a normally decodable code [AGKM23, Def. 3.5]: for every message
+index `i` and every hyperedge `C ∈ Hᵢ`, the bit `bᵢ` equals `∏_{v ∈ C} code(b)_v` for at least
+a `1/2 + ε` fraction of messages `b`. -/
+def Decodes {k n : ℕ} (L : NormalLDC k n) (code : (Fin k → Bool) → Fin n → Bool) : Prop :=
+  ∀ i, ∀ C ∈ L.matching i,
+    (1 / 2 + L.epsilon) * (2 : ℝ) ^ k ≤
+      ((univ.filter fun b : Fin k → Bool => sgn (b i) = ∏ v ∈ C, sgn (code b v)).card : ℝ)
+
+/-- A `q`-query normally decodable code [AGKM23, Def. 3.5 with `3` replaced by `q`]: `q`-uniform
+matchings `Hᵢ` with at least `δn` hyperedges each, together with a code satisfying the decoding
+condition. -/
+structure NormalLDCq (q k n : ℕ) where
+  /-- The matching `Hᵢ` for message bit `i`. -/
+  matching : Fin k → Hypergraph n
+  /-- Each matching is `q`-uniform. -/
+  uniform : ∀ i, (matching i).IsUniform q
+  /-- Each `Hᵢ` is a matching. -/
+  isMatching : ∀ i, (matching i).IsMatching
+  /-- The density `δ`. -/
+  delta : ℝ
+  delta_pos : 0 < delta
+  /-- The advantage `ε`. -/
+  epsilon : ℝ
+  epsilon_pos : 0 < epsilon
+  /-- Each matching has at least `δn` hyperedges. -/
+  matching_size : ∀ i, delta * n ≤ (matching i).card
+  /-- The encoding map. -/
+  code : (Fin k → Bool) → Fin n → Bool
+  /-- The decoding condition. -/
+  decodes : ∀ i, ∀ C ∈ matching i,
+    (1 / 2 + epsilon) * (2 : ℝ) ^ k ≤
+      ((univ.filter fun b : Fin k → Bool => sgn (b i) = ∏ v ∈ C, sgn (code b v)).card : ℝ)
+
+/-- **Main theorem, normal form** [AGKM23, Thm. 1 for normally decodable codes]: there is one
+absolute constant `C` such that every `(3, δ, ε)`-normally decodable code satisfies
+`k³ ≤ C · n · log⁶ n / (ε¹⁶ δ¹⁶)`. -/
+theorem main_theorem_ldc_lower_bound :
+    ∃ C : ℝ, 0 < C ∧ ∀ (k n : ℕ) (L : NormalLDC k n) (code : (Fin k → Bool) → Fin n → Bool),
+      Decodes L code → 2 ≤ n →
+      (k : ℝ) ^ 3 ≤ C * n * Real.log n ^ 6 / (L.epsilon ^ 16 * L.delta ^ 16) := by
+  sorry
+
+/-- **Even-`q` lower bound, normal form** [AGKM23, thm:knownlowerbound for normally decodable
+codes]: for each even `q ≥ 2` there is a constant `C`, depending only on `q`, such that every
+`(q, δ, ε)`-normally decodable code satisfies `k ≤ C · n^{1-2/q} · log n / (ε² δ²)`. -/
+theorem even_q_ldc_lower_bound (q : ℕ) (hq : 2 ≤ q) (hq_even : Even q) :
+    ∃ C : ℝ, 0 < C ∧ ∀ (k n : ℕ) (L : NormalLDCq q k n), 2 ≤ n →
+      (k : ℝ) ≤ C * (n : ℝ) ^ (1 - 2 / (q : ℝ)) * Real.log n / (L.epsilon ^ 2 * L.delta ^ 2) := by
+  sorry
+
+/-- **High-value observation** [AGKM23, eq. (vallowerbound)]: for a normally decodable code,
+the expected value `𝔼_b[val(ψ_b)]` of the normalized 3-XOR polynomial is at least `2ε`. -/
+theorem high_value_observation {k n : ℕ} (L : NormalLDC k n)
+    (code : (Fin k → Bool) → Fin n → Bool) (hdec : Decodes L code)
+    (hm : 0 < L.totalConstraints) :
+    2 * L.epsilon ≤ avg fun b => L.xorVal fun i => sgn (b i) := by
+  sorry
+
+/-- **Hypergraph decomposition** [AGKM23, Lemma 3.3]: there are sub-hypergraphs `H'ᵢ ⊆ Hᵢ`
+whose union has every pair degree at most `d`, and every removed hyperedge contains a pair
+that is heavy (degree `> d`) in the original union. A removed hyperedge `C ⊇ p` is the edge
+`(C \ p, p)` of the bipartite graph `Gᵢ`, so this encodes the paper's correspondence between
+removed hyperedges and edges of `Gᵢ`. -/
+theorem hypergraph_decomposition {k n : ℕ} (L : NormalLDC k n) (d : ℕ) (hd : 0 < d) :
+    ∃ H' : Fin k → Hypergraph n,
+      (∀ i, H' i ⊆ L.matching i) ∧
+      Hypergraph.pairDegreeBound (univ.biUnion H') d ∧
+      ∀ i, ∀ C ∈ L.matching i \ H' i, ∃ p ∈ heavyPairs n L.combined d, p ⊆ C := by
+  sorry
+
+/-- A bipartite graph between `Fin n` and `Fin p` is a matching when no two edges share an
+endpoint. -/
+def IsBipartiteMatching {n p : ℕ} (G : Finset (Fin n × Fin p)) : Prop :=
+  ∀ e ∈ G, ∀ e' ∈ G, e ≠ e' → e.1 ≠ e'.1 ∧ e.2 ≠ e'.2
+
+/-- The 2-XOR polynomial `g_b(x, y) = ∑ᵢ bᵢ ∑_{(v,p) ∈ Gᵢ} x_v y_p` [AGKM23, §3]. -/
+def twoXorPoly {k n p : ℕ} (G : Fin k → Finset (Fin n × Fin p))
+    (b : Fin k → Bool) (x : Fin n → Bool) (y : Fin p → Bool) : ℝ :=
+  ∑ i, (sgn (b i) : ℝ) * ∑ e ∈ G i, ((sgn (x e.1) * sgn (y e.2) : ℤ) : ℝ)
+
+/-- `val(g_b)`, the maximum of `g_b` over all `±1` assignments `x`, `y`. -/
+def twoXorVal {k n p : ℕ} (G : Fin k → Finset (Fin n × Fin p)) (b : Fin k → Bool) : ℝ :=
+  univ.sup' univ_nonempty fun xy : (Fin n → Bool) × (Fin p → Bool) => twoXorPoly G b xy.1 xy.2
+
+/-- **2-XOR refutation** [AGKM23, Lemma 3.5]: there is one absolute constant `C` such that for
+bipartite matchings `G₁, …, G_k` from `[n]` to `P` with `|P| ≤ nk/d`,
+`𝔼_b[val(g_b)] ≤ C · n · k · √(log n / d)`. -/
+theorem two_xor_refutation :
+    ∃ C : ℝ, 0 < C ∧ ∀ (k n d p : ℕ) (G : Fin k → Finset (Fin n × Fin p)),
+      2 ≤ n → 0 < d → (∀ i, IsBipartiteMatching (G i)) → p * d ≤ n * k →
+      avg (fun b => twoXorVal G b) ≤ C * n * k * Real.sqrt (Real.log n / d) := by
+  sorry
+
+/-- The unnormalized 3-XOR polynomial `f_b(x) = ∑ᵢ bᵢ ∑_{C ∈ Hᵢ} ∏_{v ∈ C} x_v`
+[AGKM23, Lemma 3.4]. `NormalLDC.xorPoly` is the version divided by `m`. -/
+def xorPolyRaw {k n : ℕ} (H : Fin k → Hypergraph n) (b : Fin k → Bool) (x : Fin n → Bool) : ℝ :=
+  ∑ i, (sgn (b i) : ℝ) * ∑ C ∈ H i, ((∏ v ∈ C, sgn (x v) : ℤ) : ℝ)
+
+/-- `val(f_b)`, the maximum of `f_b` over all `±1` assignments. -/
+def xorValRaw {k n : ℕ} (H : Fin k → Hypergraph n) (b : Fin k → Bool) : ℝ :=
+  univ.sup' univ_nonempty fun x : Fin n → Bool => xorPolyRaw H b x
+
+/-- **3-XOR refutation** [AGKM23, Lemma 3.4]: for 3-uniform matchings `H₁, …, H_k` on `[n]`
+whose union has every pair degree at most `d`,
+`𝔼_b[val(f_b)] ≤ C · n · √k · d · (nk)^{1/8} · log^{1/4} n` for one absolute constant `C`.
+**Deviation:** the hypothesis `c · k ≤ n` is not in the lemma's statement; the proof needs it
+(the footnote to [AGKM23, Def. 4.4] uses `k ≤ n/c'` to get level `ℓ ≥ 2`). -/
+theorem three_xor_refutation :
+    ∃ C c : ℝ, 0 < C ∧ 0 < c ∧ ∀ (k n d : ℕ) (H : Fin k → Hypergraph n),
+      (∀ i, (H i).IsUniform 3) → (∀ i, (H i).IsMatching) →
+      Hypergraph.pairDegreeBound (univ.biUnion H) d → 2 ≤ n → 0 < k → c * k ≤ n →
+      avg (fun b => xorValRaw H b) ≤
+        C * n * Real.sqrt k * d * ((n : ℝ) * k) ^ ((1 : ℝ) / 8) * Real.log n ^ ((1 : ℝ) / 4) := by
+  sorry
+
+/-- The derived 4-XOR polynomial [AGKM23, §4]. For `L ⊆ [k]` (given by `inL`) and `R` its
+complement, `f_{L,R}(x) = ∑_{i ∈ L, j ∈ R} ∑_u ∑_{(u,C) ∈ Hᵢ, (u,C') ∈ Hⱼ} bᵢ bⱼ x_C x_{C'}`,
+where `(u, C)` is the hyperedge `{u} ∪ C`. -/
+def derivedPoly {k n : ℕ} (H : Fin k → Hypergraph n) (b : Fin k → Bool) (inL : Fin k → Bool)
+    (x : Fin n → Bool) : ℝ :=
+  ∑ i ∈ univ.filter (fun i => inL i = true), ∑ j ∈ univ.filter (fun j => inL j = false),
+    ∑ e ∈ H i, ∑ e' ∈ H j, ∑ u ∈ e ∩ e',
+      ((sgn (b i) * sgn (b j) * (∏ v ∈ e.erase u, sgn (x v)) * ∏ v ∈ e'.erase u, sgn (x v) : ℤ) : ℝ)
+
+/-- `val(f_{L,R})`, the maximum of `f_{L,R}` over all `±1` assignments. -/
+def derivedVal {k n : ℕ} (H : Fin k → Hypergraph n) (b : Fin k → Bool) (inL : Fin k → Bool) :
+    ℝ :=
+  univ.sup' univ_nonempty fun x : Fin n → Bool => derivedPoly H b inL x
+
+/-- **Cauchy–Schwarz trick** [AGKM23, Lemma 4.1]: for 3-uniform matchings with `m` hyperedges
+in total, `9 · val(f)² ≤ 3nm + 4n · 𝔼_{(L,R)} val(f_{L,R})`, where each index lies in `L`
+independently with probability `1/2`. -/
+theorem cauchy_schwarz_trick {k n : ℕ} (H : Fin k → Hypergraph n)
+    (huni : ∀ i, (H i).IsUniform 3) (hmatch : ∀ i, (H i).IsMatching) (b : Fin k → Bool) :
+    9 * xorValRaw H b ^ 2 ≤
+      3 * n * ((∑ i, (H i).card : ℕ) : ℝ) + 4 * n * avg (fun inL => derivedVal H b inL) := by
+  sorry
+
+/-- The relation `S ↔^{C,C'} T` [AGKM23, Def. 4.4]: `S ⊕ T = C⁽¹⁾ ⊕ C'⁽²⁾`, and each of `S`
+and `T` meets each of `C⁽¹⁾` and `C'⁽²⁾` in exactly one element. -/
+def Linked {n : ℕ} (C C' : Finset (Fin n)) (S T : Finset (DoubleCopy n)) : Prop :=
+  symmDiff S T = symmDiff (liftCopy1 C) (liftCopy2 C') ∧
+    (S ∩ liftCopy1 C).card = 1 ∧ (S ∩ liftCopy2 C').card = 1 ∧
+    (T ∩ liftCopy1 C).card = 1 ∧ (T ∩ liftCopy2 C').card = 1
+
+open Classical in
+/-- **Linked-pair count** [AGKM23, §4.2, proof of Lemma 4.7]: for pairs `C`, `C'` and level
+`ℓ ≥ 2`, there are exactly `4 · C(2n-4, ℓ-2)` pairs `(S, T)` of `ℓ`-subsets of `[n] × [2]`
+with `S ↔^{C,C'} T`. **Deviation:** this is the count before half-clause pruning; Lemma 4.7's
+lower bound `2 · C(2n-4, ℓ-2)` for the pruned matrix needs [AGKM23, Defs. 4.3, 4.8], which are
+not formalized yet. -/
+theorem linked_pair_count {n ℓ : ℕ} (C C' : Finset (Fin n)) (hC : C.card = 2)
+    (hC' : C'.card = 2) (hℓ : 2 ≤ ℓ) :
+    ((univ : Finset (Finset (DoubleCopy n) × Finset (DoubleCopy n))).filter
+        fun ST => ST.1.card = ℓ ∧ ST.2.card = ℓ ∧ Linked C C' ST.1 ST.2).card =
+      4 * (2 * n - 4).choose (ℓ - 2) := by
+  sorry
+
+/-- The spectral norm `‖M‖₂` of a real matrix: the operator norm of `M` acting on Euclidean
+space. -/
+def specNorm {m p : Type*} [Fintype m] [Fintype p] [DecidableEq p] (M : Matrix m p ℝ) : ℝ :=
+  ‖LinearMap.toContinuousLinearMap (Matrix.toEuclideanLin M)‖
+
+/-- **Matrix Khintchine, Rademacher series** [Tro15, Thm. 4.1.1]: for fixed real `d₁ × d₂`
+matrices `B₁, …, B_k` and uniform random signs, `𝔼‖∑ bᵢ Bᵢ‖ ≤ √(2 v log(d₁ + d₂))`, where
+`v = max(‖∑ Bᵢ Bᵢᵀ‖, ‖∑ Bᵢᵀ Bᵢ‖)`. An external result, so it is a named hypothesis for
+downstream theorems rather than a theorem here. -/
+def MatrixKhintchine : Prop :=
+  ∀ (k d₁ d₂ : ℕ) (B : Fin k → Matrix (Fin d₁) (Fin d₂) ℝ),
+    (avg fun b => specNorm (∑ i, (sgn (b i) : ℝ) • B i)) ≤
+      Real.sqrt (2 * max (specNorm (∑ i, B i * Matrix.transpose (B i)))
+        (specNorm (∑ i, Matrix.transpose (B i) * B i)) * Real.log ((d₁ + d₂ : ℕ) : ℝ))
+
+/-- The `ℓ`-subsets of `[n] × [2]`, which index the Kikuchi matrices [AGKM23, Def. 4.4]. -/
+abbrev LevelSet (n ℓ : ℕ) : Type := {S : Finset (DoubleCopy n) // S.card = ℓ}
+
+/-- The half clauses `P_{i,j}` [AGKM23, Def. 4.3]: the pairs `{v⁽¹⁾, w⁽²⁾}` such that some
+`(u, C) ∈ Hᵢ` and `(u, C') ∈ Hⱼ` have `v ∈ C` and `w ∈ C'`. -/
+def halfClausesPair {k n : ℕ} (H : Fin k → Hypergraph n) (i j : Fin k) :
+    Finset (Finset (DoubleCopy n)) :=
+  (H i).biUnion fun e => (H j).biUnion fun e' => (e ∩ e').biUnion fun u =>
+    (e.erase u).biUnion fun v => (e'.erase u).image fun w =>
+      ({copy1 v, copy2 w} : Finset (DoubleCopy n))
+
+/-- The half clauses `Pᵢ = ⋃_{j ∈ R} P_{i,j}` [AGKM23, Def. 4.3], where `R` is the set of
+indices with `inL j = false`. -/
+def halfClauses {k n : ℕ} (H : Fin k → Hypergraph n) (inL : Fin k → Bool) (i : Fin k) :
+    Finset (Finset (DoubleCopy n)) :=
+  (univ.filter fun j => inL j = false).biUnion fun j => halfClausesPair H i j
+
+open Classical in
+/-- The `0/1` matrix `B^{(i,C,C')}` [AGKM23, Def. 4.4]: entry `(S, T)` is `1` when
+`S ↔^{C,C'} T` and each of `S` and `T` contains at most one half clause from `Pᵢ`. -/
+def kikuchiBlock {k n ℓ : ℕ} (H : Fin k → Hypergraph n) (inL : Fin k → Bool) (i : Fin k)
+    (C C' : Finset (Fin n)) : Matrix (LevelSet n ℓ) (LevelSet n ℓ) ℝ :=
+  Matrix.of fun S T => if Linked C C' S.1 T.1 ∧ ((halfClauses H inL i).filter (· ⊆ S.1)).card ≤ 1 ∧
+      ((halfClauses H inL i).filter (· ⊆ T.1)).card ≤ 1 then 1 else 0
+
+/-- The sum `∑_u ∑_{(u,C) ∈ Hᵢ, (u,C') ∈ Hⱼ} M(C, C')` over pairs of hyperedges of `Hᵢ` and `Hⱼ`
+that share a vertex `u`, where `(u, C)` is the hyperedge `{u} ∪ C` [AGKM23, Def. 4.4]. -/
+def sumShared {k n : ℕ} {X : Type*} [AddCommMonoid X] (H : Fin k → Hypergraph n) (i j : Fin k)
+    (M : Finset (Fin n) → Finset (Fin n) → X) : X :=
+  ∑ e ∈ H i, ∑ e' ∈ H j, ∑ u ∈ e ∩ e', M (e.erase u) (e'.erase u)
+
+/-- The matrix `Bᵢ = ∑_{j ∈ R} bⱼ B_{i,j}`, with `B_{i,j} = ∑ B^{(i,C,C')}` over shared-vertex
+pairs [AGKM23, Def. 4.4]. -/
+def kikuchiRow {k n ℓ : ℕ} (H : Fin k → Hypergraph n) (inL b : Fin k → Bool) (i : Fin k) :
+    Matrix (LevelSet n ℓ) (LevelSet n ℓ) ℝ :=
+  ∑ j ∈ univ.filter (fun j => inL j = false),
+    (sgn (b j) : ℝ) • sumShared H i j (kikuchiBlock (ℓ := ℓ) H inL i)
+
+open Classical in
+/-- **Row and column bound** [AGKM23, Lemma 4.6]: if every pair of vertices lies in at most `d`
+hyperedges of `⋃ Hᵢ`, then for `i ∈ L` every row and every column of `Bᵢ` has at most `2d`
+nonzero entries. -/
+theorem row_bound_le_two_d {k n ℓ d : ℕ} (H : Fin k → Hypergraph n)
+    (huni : ∀ i, (H i).IsUniform 3) (hmatch : ∀ i, (H i).IsMatching)
+    (hdeg : Hypergraph.pairDegreeBound (univ.biUnion H) d)
+    (inL b : Fin k → Bool) (i : Fin k) (hi : inL i = true) (S : LevelSet n ℓ) :
+    (univ.filter fun T => kikuchiRow (ℓ := ℓ) H inL b i S T ≠ 0).card ≤ 2 * d ∧
+      (univ.filter fun T => kikuchiRow (ℓ := ℓ) H inL b i T S ≠ 0).card ≤ 2 * d := by
+  sorry
+
+open Classical in
+/-- `A` is a pruning of the Kikuchi blocks [AGKM23, Def. 4.8]: each `A^{(i,C,C')}` agrees with
+`B^{(i,C,C')}` except that some entries are set to zero, and for every `i ∈ L`, `j ∈ R` and
+`(u, C) ∈ Hᵢ`, `(u, C') ∈ Hⱼ` exactly `D = 2 · C(2n-4, ℓ-2)` entries remain nonzero. -/
+def IsPruning {k n ℓ : ℕ} (H : Fin k → Hypergraph n) (inL : Fin k → Bool)
+    (A : Fin k → Finset (Fin n) → Finset (Fin n) → Matrix (LevelSet n ℓ) (LevelSet n ℓ) ℝ) :
+    Prop :=
+  (∀ i C C' S T, A i C C' S T = 0 ∨ A i C C' S T = kikuchiBlock H inL i C C' S T) ∧
+    ∀ i, inL i = true → ∀ j, inL j = false → ∀ e ∈ H i, ∀ e' ∈ H j, ∀ u ∈ e ∩ e',
+      (univ.filter fun ST : LevelSet n ℓ × LevelSet n ℓ =>
+          A i (e.erase u) (e'.erase u) ST.1 ST.2 ≠ 0).card = 2 * (2 * n - 4).choose (ℓ - 2)
+
+/-- The pruned Kikuchi matrix `A = ∑_{i ∈ L} bᵢ ∑_{j ∈ R} bⱼ A_{i,j}` [AGKM23, Def. 4.8]. -/
+def prunedMatrix {k n ℓ : ℕ} (H : Fin k → Hypergraph n) (inL : Fin k → Bool)
+    (A : Fin k → Finset (Fin n) → Finset (Fin n) → Matrix (LevelSet n ℓ) (LevelSet n ℓ) ℝ)
+    (b : Fin k → Bool) : Matrix (LevelSet n ℓ) (LevelSet n ℓ) ℝ :=
+  ∑ i ∈ univ.filter (fun i => inL i = true), (sgn (b i) : ℝ) •
+    ∑ j ∈ univ.filter (fun j => inL j = false), (sgn (b j) : ℝ) • sumShared H i j (A i)
+
+/-- **Spectral norm bound** [AGKM23, Lemma 4.9]: for one absolute constant `C` and every
+pruning `A`, `𝔼_b ‖A‖₂ ≤ C · d · √(k ℓ log n)`. -/
+theorem spectral_norm_bound :
+    ∃ C : ℝ, 0 < C ∧ ∀ (k n ℓ d : ℕ) (H : Fin k → Hypergraph n) (inL : Fin k → Bool)
+      (A : Fin k → Finset (Fin n) → Finset (Fin n) → Matrix (LevelSet n ℓ) (LevelSet n ℓ) ℝ),
+      (∀ i, (H i).IsUniform 3) → (∀ i, (H i).IsMatching) →
+      Hypergraph.pairDegreeBound (univ.biUnion H) d → IsPruning H inL A → 2 ≤ n → 1 ≤ ℓ →
+      avg (fun b => specNorm (prunedMatrix H inL A b)) ≤
+        C * d * Real.sqrt (k * ℓ * Real.log n) := by
+  sorry
+
+/-- **Spectral certificate** [AGKM23, eq. (2)]: for every pruning `A`,
+`val(f_{L,R}) ≤ (N / D) · ‖A‖₂` with `N = C(2n, ℓ)` and `D = 2 · C(2n-4, ℓ-2)`.
+The hypotheses `2 ≤ ℓ ≤ 2n - 2` make `D` positive. -/
+theorem spectral_certificate_bound {k n ℓ : ℕ} (H : Fin k → Hypergraph n)
+    (huni : ∀ i, (H i).IsUniform 3) (hmatch : ∀ i, (H i).IsMatching) (inL b : Fin k → Bool)
+    (A : Fin k → Finset (Fin n) → Finset (Fin n) → Matrix (LevelSet n ℓ) (LevelSet n ℓ) ℝ)
+    (hA : IsPruning H inL A) (hℓ : 2 ≤ ℓ) (hℓn : ℓ ≤ 2 * n - 2) :
+    derivedVal H b inL ≤
+      ((2 * n).choose ℓ : ℝ) / (2 * (2 * n - 4).choose (ℓ - 2)) *
+        specNorm (prunedMatrix H inL A b) := by
+  sorry
+
+/-- A randomized decoder making at most `q` adaptive queries: a finite probability
+distribution over decision trees of depth at most `q`. -/
+structure QueryDecoder (q n : ℕ) where
+  /-- The random seeds. -/
+  ι : Type
+  [fintype : Fintype ι]
+  /-- The probability of each seed. -/
+  weight : ι → ℝ
+  weight_nonneg : ∀ t, 0 ≤ weight t
+  weight_sum : ∑ t, weight t = 1
+  /-- The query strategy for each seed. -/
+  tree : ι → DecisionTree n
+  depth_le : ∀ t, (tree t).depth ≤ q
+
+/-- The probability that the decoder outputs `bit` on the received word `y`. -/
+def QueryDecoder.successProb {q n : ℕ} (D : QueryDecoder q n) (y : Fin n → Bool) (bit : Bool) :
+    ℝ :=
+  letI := D.fintype
+  ∑ t, D.weight t * if (D.tree t).eval y = bit then 1 else 0
+
+/-- A `(q, δ, ε)`-locally decodable code [AGKM23, Def. 2.2]: for every message `b`, index `i`
+and word `y` within Hamming distance `δn` of `code b`, decoder `i` makes at most `q` queries to
+`y` and outputs `bᵢ` with probability at least `1/2 + ε`. -/
+structure LDC (q k n : ℕ) (δ ε : ℝ) where
+  /-- The encoding map. -/
+  code : (Fin k → Bool) → Fin n → Bool
+  /-- The decoder for each message bit. -/
+  decoder : Fin k → QueryDecoder q n
+  correct : ∀ (b : Fin k → Bool) (i : Fin k) (y : Fin n → Bool),
+    (hammingDist y (code b) : ℝ) ≤ δ * n → 1 / 2 + ε ≤ (decoder i).successProb y (b i)
+
+/-- **Normal form** [AGKM23, Fact 2.4]: for each `q` there is a constant `c` such that every
+`(q, δ, ε)`-LDC yields a `(q, δ', ε')`-normally decodable code of length at most `c · n`, with
+`δ' ≥ εδ / (3q² 2^{q-1})` and `ε' ≥ ε / 2^{2q}`. -/
+theorem normal_form_reduction (q : ℕ) :
+    ∃ c : ℕ, 0 < c ∧ ∀ (k n : ℕ) (δ ε : ℝ), 0 < δ → 0 < ε → ∀ _C : LDC q k n δ ε,
+      ∃ (n' : ℕ) (L : NormalLDCq q k n'), n' ≤ c * n ∧
+        ε * δ / (3 * q ^ 2 * 2 ^ (q - 1)) ≤ L.delta ∧ ε / 2 ^ (2 * q) ≤ L.epsilon := by
+  sorry
+
+end KikuchiLDC.Faithful
