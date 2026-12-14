@@ -946,16 +946,26 @@ def prunedMatrix {k n ℓ : ℕ} (H : Fin k → Hypergraph n) (inL : Fin k → B
   ∑ i ∈ univ.filter (fun i => inL i = true), (sgn (b i) : ℝ) •
     ∑ j ∈ univ.filter (fun j => inL j = false), (sgn (b j) : ℝ) • sumShared H i j (A i)
 
+/-- The number of edge occurrences containing each distinct pair is at most
+`d`, counting an edge once for every matching index in which it appears. -/
+def OccurrencePairDegreeBound {k n : ℕ} (H : Fin k → Hypergraph n) (d : ℕ) : Prop :=
+  ∀ u v : Fin n, u ≠ v → (∑ i : Fin k, (H i).degree {u, v}) ≤ d
+
 /-- **Spectral norm bound** [AGKM23, Lemma 4.9]: for one absolute constant `C` and every
 pruning `A`, `𝔼_b ‖A‖₂ ≤ C · d · √(k ℓ log n)`.
 
 **Deviation:** The paper uses Fact 2.5 (Matrix Khintchine), which is taken here as a named
-hypothesis. -/
+hypothesis.
+
+**Deviation:** The paper's pair degree counts hyperedge occurrences per matching index.
+With distinct-union counting, repeating a fixed triple in every matching gives degree one
+and expected spectral norm linear in `k` at level two for a balanced cut, contradicting
+the `√k` bound. -/
 theorem spectral_norm_bound (hK : MatrixKhintchine) :
     ∃ C : ℝ, 0 < C ∧ ∀ (k n ℓ d : ℕ) (H : Fin k → Hypergraph n) (inL : Fin k → Bool)
       (A : Fin k → Finset (Fin n) → Finset (Fin n) → Matrix (LevelSet n ℓ) (LevelSet n ℓ) ℝ),
       (∀ i, (H i).IsUniform 3) → (∀ i, (H i).IsMatching) →
-      Hypergraph.pairDegreeBound (univ.biUnion H) d → IsPruning H inL A → 2 ≤ n → 1 ≤ ℓ →
+      OccurrencePairDegreeBound H d → IsPruning H inL A → 2 ≤ n → 1 ≤ ℓ →
       avg (fun b => specNorm (prunedMatrix H inL A b)) ≤
         C * d * Real.sqrt (k * ℓ * Real.log n) := by
   sorry
@@ -1139,11 +1149,16 @@ whose union has every pair degree at most `d`,
 (the footnote to [AGKM23, Def. 4.4] uses `k ≤ n/c'` to get level `ℓ ≥ 2`).
 
 **Deviation:** The paper uses Fact 2.5 (Matrix Khintchine), which is taken here as a named
-hypothesis. -/
+hypothesis.
+
+**Deviation:** The paper's pair degree counts hyperedge occurrences per matching index.
+With distinct-union counting, repeating a fixed triple in every matching gives degree one
+and expected spectral norm linear in `k` at level two for a balanced cut, contradicting
+the `√k` bound. -/
 theorem three_xor_refutation (hK : MatrixKhintchine) :
     ∃ C c : ℝ, 0 < C ∧ 0 < c ∧ ∀ (k n d : ℕ) (H : Fin k → Hypergraph n),
       (∀ i, (H i).IsUniform 3) → (∀ i, (H i).IsMatching) →
-      Hypergraph.pairDegreeBound (univ.biUnion H) d → 2 ≤ n → 0 < k → c * k ≤ n →
+      OccurrencePairDegreeBound H d → 2 ≤ n → 0 < k → c * k ≤ n →
       avg (fun b => xorValRaw H b) ≤
         C * n * Real.sqrt k * d * ((n : ℝ) * k) ^ ((1 : ℝ) / 8) * Real.log n ^ ((1 : ℝ) / 4) := by
   sorry
