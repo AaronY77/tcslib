@@ -362,14 +362,231 @@ def derivedVal {k n : ℕ} (H : Fin k → Hypergraph n) (b : Fin k → Bool) (in
     ℝ :=
   univ.sup' univ_nonempty fun x : Fin n → Bool => derivedPoly H b inL x
 
+/-- For distinct indices, one quarter of the Boolean partitions put the first in the left
+part and the second in the right part [AGKM23, Lemma 4.1]. Equal indices contribute zero.
+
+**Proof sketch.** Flipping either of the two distinct coordinates permutes the partitions.
+Exactly one of the four choices of flips places the indices on the specified sides. Summing
+over partitions therefore gives four copies of the weighted count. -/
+private theorem sum_cut_weights {k : ℕ} (i j : Fin k) (r : ℝ) :
+    4 * (∑ p : Fin k → Bool, if p i = true ∧ p j = false then r else 0) =
+      (2 : ℝ) ^ k * (if i = j then 0 else r) := by
+  classical
+  by_cases hij : i = j
+  · subst j
+    have hFalse (p : Fin k → Bool) : ¬ (p i = true ∧ p i = false) := by
+      cases p i <;> simp
+    simp [hFalse]
+  · let f (p : Fin k → Bool) := if p i = true ∧ p j = false then r else 0
+    let flip (a : Fin k) (p : Fin k → Bool) (t : Fin k) :=
+      if t = a then !(p t) else p t
+    have hInv (a : Fin k) (p : Fin k → Bool) : flip a (flip a p) = p := by
+      funext t
+      by_cases h : t = a <;> simp [flip, h]
+    let perm (a : Fin k) : Equiv.Perm (Fin k → Bool) :=
+      ⟨flip a, flip a, hInv a, hInv a⟩
+    have hi : (∑ p, f (flip i p)) = ∑ p, f p := Equiv.sum_comp (perm i) f
+    have hj : (∑ p, f (flip j p)) = ∑ p, f p := Equiv.sum_comp (perm j) f
+    have hBoth : (∑ p, f (flip i (flip j p))) = ∑ p, f p :=
+      (Equiv.sum_comp (perm j) (fun p => f (flip i p))).trans hi
+    have hFour (p : Fin k → Bool) :
+        f p + f (flip i p) + f (flip j p) + f (flip i (flip j p)) = r := by
+      cases hp : p i <;> cases hq : p j <;> simp [f, flip, hp, hq, hij, Ne.symm hij]
+    have hSum := sum_congr (s₁ := (univ : Finset (Fin k → Bool))) rfl (fun p _ => hFour p)
+    simp only [sum_add_distrib, hi, hj, hBoth] at hSum
+    have hCount : (∑ _p : Fin k → Bool, r) = (2 : ℝ) ^ k * r := by simp
+    change 4 * (∑ p, f p) = _
+    rw [if_neg hij, ← hCount]
+    linarith only [hSum]
+
 /-- **Cauchy–Schwarz trick** [AGKM23, Lemma 4.1]: for 3-uniform matchings with `m` hyperedges
 in total, `9 · val(f)² ≤ 3nm + 4n · 𝔼_{(L,R)} val(f_{L,R})`, where each index lies in `L`
-independently with probability `1/2`. -/
+independently with probability `1/2`.
+
+**Proof sketch.** Fix an assignment attaining the maximum. Sum the signed edge contributions
+at each vertex, counting each edge at its three vertices. Cauchy–Schwarz bounds the square
+of this sum by `n` times the sum of the squared vertex totals. In each matching a vertex
+meets at most one edge, so the diagonal terms count exactly the `3m` incidences. Each ordered
+off-diagonal pair lies across the directed cut with probability `1/4`. Its two edges share
+the vertex sign, which cancels, leaving the corresponding term of the derived polynomial.
+Replace each derived evaluation by its maximum to obtain the bound. -/
 theorem cauchy_schwarz_trick {k n : ℕ} (H : Fin k → Hypergraph n)
     (huni : ∀ i, (H i).IsUniform 3) (hmatch : ∀ i, (H i).IsMatching) (b : Fin k → Bool) :
     9 * xorValRaw H b ^ 2 ≤
       3 * n * ((∑ i, (H i).card : ℕ) : ℝ) + 4 * n * avg (fun inL => derivedVal H b inL) := by
-  sorry
+  classical
+  let m : ℝ := ((∑ i, (H i).card : ℕ) : ℝ)
+  let N : ℝ := (2 : ℝ) ^ k
+  obtain ⟨x, _, hx⟩ := exists_mem_eq_sup' univ_nonempty (xorPolyRaw H b)
+  change xorValRaw H b = xorPolyRaw H b x at hx
+  let sign (v : Fin n) : ℝ := sgn (x v)
+  let weight (i : Fin k) (e : Finset (Fin n)) := (sgn (b i) : ℝ) * ∏ v ∈ e, sign v
+  let incident (u : Fin n) (i : Fin k) := (H i).filter (u ∈ ·)
+  let a (u : Fin n) (i : Fin k) := ∑ e ∈ incident u i, weight i e
+  let offDiag (u : Fin n) (i j : Fin k) := if i = j then 0 else a u i * a u j
+  have hSign (bit : Bool) : (sgn bit : ℝ) ^ 2 = 1 := by
+    cases bit <;> norm_num [sgn]
+  -- Summing at the vertices counts every edge three times.
+  have hIncidence (w : Fin k → Finset (Fin n) → ℝ) :
+      (∑ u, ∑ i, ∑ e ∈ incident u i, w i e) = 3 * ∑ i, ∑ e ∈ H i, w i e := by
+    calc
+      _ = ∑ i, ∑ u, ∑ e ∈ incident u i, w i e := sum_comm
+      _ = ∑ i, ∑ e ∈ H i, ∑ _u ∈ e, w i e := by
+        refine sum_congr rfl fun i _ => ?_
+        simp only [incident, sum_filter]
+        rw [sum_comm]
+        refine sum_congr rfl fun e _ => ?_
+        rw [← sum_filter]
+        have hFilter : (univ : Finset (Fin n)).filter (· ∈ e) = e := by
+          ext u
+          simp
+        rw [hFilter]
+      _ = _ := by
+        rw [mul_sum]
+        refine sum_congr rfl fun i _ => ?_
+        rw [mul_sum]
+        refine sum_congr rfl fun e he => ?_
+        simp [huni i e he, nsmul_eq_mul]
+  have hRaw : (∑ u, ∑ i, a u i) = 3 * xorPolyRaw H b x := by
+    simpa only [a, xorPolyRaw, weight, sign, Int.cast_prod, mul_sum] using hIncidence weight
+  -- The matching condition reduces each squared contribution to an incidence count.
+  have hDiagonal : (∑ u, ∑ i, a u i ^ 2) = 3 * m := by
+    have hLocal (u : Fin n) (i : Fin k) : a u i ^ 2 = ∑ e ∈ incident u i, (1 : ℝ) := by
+      by_cases h : (incident u i).Nonempty
+      · obtain ⟨e, he⟩ := h
+        have hSingleton : incident u i = {e} := by
+          refine eq_singleton_iff_unique_mem.mpr ⟨he, ?_⟩
+          intro e' he'
+          obtain ⟨heH, hue⟩ := mem_filter.mp he
+          obtain ⟨he'H, hue'⟩ := mem_filter.mp he'
+          by_contra hne
+          exact disjoint_left.mp (hmatch i e' he'H e heH hne) hue' hue
+        have hWeight : weight i e ^ 2 = 1 := by
+          dsimp only [weight]
+          rw [mul_pow, hSign, one_mul, ← prod_pow]
+          exact prod_eq_one fun v _ => hSign (x v)
+        simpa only [a, hSingleton, sum_singleton] using hWeight
+      · have hEmpty := Finset.not_nonempty_iff_eq_empty.mp h
+        simp [a, hEmpty]
+    simp_rw [hLocal]
+    rw [hIncidence]
+    simp [m, Nat.cast_sum]
+  have hPair (i j : Fin k) :
+      (∑ u, a u i * a u j) =
+        ∑ e ∈ H i, ∑ e' ∈ H j, ∑ u ∈ e ∩ e', weight i e * weight j e' := by
+    let w (u : Fin n) (e e' : Finset (Fin n)) :=
+      if u ∈ e ∩ e' then weight i e * weight j e' else 0
+    calc
+      _ = ∑ u, ∑ e ∈ H i, ∑ e' ∈ H j, w u e e' := by
+        apply sum_congr rfl
+        intro u _
+        simp only [a, incident, sum_filter, sum_mul_sum]
+        refine sum_congr rfl fun e _ => sum_congr rfl fun e' _ => ?_
+        by_cases he : u ∈ e <;> by_cases he' : u ∈ e' <;> simp [w, mem_inter, he, he']
+      _ = ∑ e ∈ H i, ∑ u, ∑ e' ∈ H j, w u e e' := sum_comm
+      _ = ∑ e ∈ H i, ∑ e' ∈ H j, ∑ u, w u e e' :=
+        sum_congr rfl fun e _ => sum_comm
+      _ = _ := by
+        refine sum_congr rfl fun e _ => sum_congr rfl fun e' _ => ?_
+        dsimp only [w]
+        rw [← sum_filter]
+        have hFilter : (univ : Finset (Fin n)).filter (· ∈ e ∩ e') = e ∩ e' := by
+          ext u
+          simp
+        rw [hFilter]
+  -- A pair across the cut contributes the product of the clauses with their shared vertex erased.
+  have hDerived (p : Fin k → Bool) :
+      derivedPoly H b p x = ∑ u, ∑ i, ∑ j,
+        if p i = true ∧ p j = false then a u i * a u j else 0 := by
+    let L := univ.filter (fun i => p i = true)
+    let R := univ.filter (fun j => p j = false)
+    have hCut : derivedPoly H b p x = ∑ i ∈ L, ∑ j ∈ R, ∑ u, a u i * a u j := by
+      unfold derivedPoly
+      refine sum_congr rfl fun i _ => sum_congr rfl fun j _ => ?_
+      rw [hPair]
+      refine sum_congr rfl fun e _ => sum_congr rfl fun e' _ => sum_congr rfl fun u hu => ?_
+      simp only [weight, Int.cast_mul, Int.cast_prod]
+      change (sgn (b i) : ℝ) * (sgn (b j) : ℝ) *
+          (∏ v ∈ e.erase u, sign v) * (∏ v ∈ e'.erase u, sign v) =
+        ((sgn (b i) : ℝ) * ∏ v ∈ e, sign v) * ((sgn (b j) : ℝ) * ∏ v ∈ e', sign v)
+      rw [← mul_prod_erase e sign (mem_inter.mp hu).1, ← mul_prod_erase e' sign (mem_inter.mp hu).2]
+      have huSign : sign u * sign u = 1 := by
+        rw [← pow_two]
+        exact hSign (x u)
+      symm
+      calc
+        _ = (sgn (b i) : ℝ) * (sgn (b j) : ℝ) *
+            (∏ v ∈ e.erase u, sign v) * (∏ v ∈ e'.erase u, sign v) *
+            (sign u * sign u) := by ring
+        _ = _ := by rw [huSign, mul_one]
+    calc
+      _ = ∑ i ∈ L, ∑ j ∈ R, ∑ u, a u i * a u j := hCut
+      _ = ∑ i ∈ L, ∑ u, ∑ j ∈ R, a u i * a u j :=
+        sum_congr rfl fun i _ => sum_comm
+      _ = ∑ u, ∑ i ∈ L, ∑ j ∈ R, a u i * a u j := sum_comm
+      _ = _ := by
+        refine sum_congr rfl fun u _ => ?_
+        simp only [L, R, sum_filter]
+        refine sum_congr rfl fun i _ => ?_
+        by_cases hi : p i = true <;> simp [hi]
+  have hMean : 4 * avg (fun p => derivedPoly H b p x) = ∑ u, ∑ i, ∑ j, offDiag u i j := by
+    let w (u : Fin n) (i j : Fin k) (p : Fin k → Bool) :=
+      if p i = true ∧ p j = false then a u i * a u j else 0
+    have hSwap : (∑ p, derivedPoly H b p x) = ∑ u, ∑ i, ∑ j, ∑ p, w u i j p := by
+      calc
+        _ = ∑ p, ∑ u, ∑ i, ∑ j, w u i j p := sum_congr rfl fun p _ => hDerived p
+        _ = ∑ u, ∑ p, ∑ i, ∑ j, w u i j p := sum_comm
+        _ = ∑ u, ∑ i, ∑ p, ∑ j, w u i j p := sum_congr rfl fun u _ => sum_comm
+        _ = _ := sum_congr rfl fun u _ => sum_congr rfl fun i _ => sum_comm
+    have hN : 0 < N := by
+      dsimp [N]
+      positivity
+    unfold avg
+    rw [hSwap, ← mul_div_assoc]
+    apply (div_eq_iff (ne_of_gt hN)).2
+    simp only [mul_sum, sum_mul]
+    refine sum_congr rfl fun u _ => sum_congr rfl fun i _ => sum_congr rfl fun j _ => ?_
+    rw [← mul_sum]
+    exact (sum_cut_weights i j (a u i * a u j)).trans (mul_comm N (offDiag u i j))
+  have hSquare : (∑ u, (∑ i, a u i) ^ 2) = 3 * m + 4 * avg (fun p => derivedPoly H b p x) := by
+    have hSplit (u : Fin n) (i : Fin k) :
+        (∑ j, a u i * a u j) = a u i ^ 2 + ∑ j, offDiag u i j := by
+      calc
+        _ = ∑ j, ((if i = j then a u i ^ 2 else 0) + offDiag u i j) := by
+          refine sum_congr rfl fun j _ => ?_
+          by_cases h : i = j
+          · subst j
+            simp [offDiag, pow_two]
+          · simp [offDiag, h]
+        _ = _ := by simp [sum_add_distrib]
+    calc
+      _ = ∑ u, ((∑ i, a u i ^ 2) + ∑ i, ∑ j, offDiag u i j) := by
+        refine sum_congr rfl fun u _ => ?_
+        rw [pow_two, sum_mul_sum, ← sum_add_distrib]
+        exact sum_congr rfl fun i _ => hSplit u i
+      _ = _ := by rw [sum_add_distrib, hDiagonal, ← hMean]
+  -- Apply Cauchy–Schwarz and compare every derived evaluation with its maximum.
+  have hBound : 9 * xorPolyRaw H b x ^ 2 ≤
+      3 * n * m + 4 * n * avg (fun p => derivedVal H b p) := by
+    have hCS := sum_mul_sq_le_sq_mul_sq (univ : Finset (Fin n)) (fun _ => (1 : ℝ))
+      (fun u => ∑ i, a u i)
+    simp only [one_mul, one_pow, sum_const, nsmul_eq_mul, mul_one, card_univ, Fintype.card_fin]
+      at hCS
+    rw [hRaw, hSquare] at hCS
+    have hMax : avg (fun p => derivedPoly H b p x) ≤ avg (fun p => derivedVal H b p) := by
+      unfold avg
+      refine div_le_div_of_nonneg_right (sum_le_sum ?_) (by positivity)
+      intro p _
+      exact le_sup' (derivedPoly H b p) (mem_univ x)
+    calc
+      _ = (3 * xorPolyRaw H b x) ^ 2 := by ring
+      _ ≤ (n : ℝ) * (3 * m + 4 * avg (fun p => derivedPoly H b p x)) := hCS
+      _ ≤ (n : ℝ) * (3 * m + 4 * avg (fun p => derivedVal H b p)) :=
+        mul_le_mul_of_nonneg_left
+          (add_le_add_left (mul_le_mul_of_nonneg_left hMax (by norm_num)) _) (Nat.cast_nonneg _)
+      _ = _ := by ring
+  rw [hx]
+  exact hBound
 
 /-- The relation `S ↔^{C,C'} T` [AGKM23, Def. 4.4]: `S ⊕ T = C⁽¹⁾ ⊕ C'⁽²⁾`, and each of `S`
 and `T` meets each of `C⁽¹⁾` and `C'⁽²⁾` in exactly one element. -/
