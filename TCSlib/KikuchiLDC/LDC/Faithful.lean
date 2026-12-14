@@ -317,8 +317,11 @@ def MatrixKhintchine : Prop :=
 
 /-- **2-XOR refutation** [AGKM23, Lemma 3.3]: there is one absolute constant `C` such that for
 bipartite matchings `G₁, …, G_k` from `[n]` to `P` with `|P| ≤ nk/d`,
-`𝔼_b[val(g_b)] ≤ C · n · k · √(log n / d)`. -/
-theorem two_xor_refutation :
+`𝔼_b[val(g_b)] ≤ C · n · k · √(log n / d)`.
+
+**Deviation:** The paper uses Fact 2.5 (Matrix Khintchine), which is taken here as a named
+hypothesis. -/
+theorem two_xor_refutation (hK : MatrixKhintchine) :
     ∃ C : ℝ, 0 < C ∧ ∀ (k n d p : ℕ) (G : Fin k → Finset (Fin n × Fin p)),
       2 ≤ n → 0 < d → (∀ i, IsBipartiteMatching (G i)) → p * d ≤ n * k →
       avg (fun b => twoXorVal G b) ≤ C * n * k * Real.sqrt (Real.log n / d) := by
@@ -944,8 +947,11 @@ def prunedMatrix {k n ℓ : ℕ} (H : Fin k → Hypergraph n) (inL : Fin k → B
     ∑ j ∈ univ.filter (fun j => inL j = false), (sgn (b j) : ℝ) • sumShared H i j (A i)
 
 /-- **Spectral norm bound** [AGKM23, Lemma 4.9]: for one absolute constant `C` and every
-pruning `A`, `𝔼_b ‖A‖₂ ≤ C · d · √(k ℓ log n)`. -/
-theorem spectral_norm_bound :
+pruning `A`, `𝔼_b ‖A‖₂ ≤ C · d · √(k ℓ log n)`.
+
+**Deviation:** The paper uses Fact 2.5 (Matrix Khintchine), which is taken here as a named
+hypothesis. -/
+theorem spectral_norm_bound (hK : MatrixKhintchine) :
     ∃ C : ℝ, 0 < C ∧ ∀ (k n ℓ d : ℕ) (H : Fin k → Hypergraph n) (inL : Fin k → Bool)
       (A : Fin k → Finset (Fin n) → Finset (Fin n) → Matrix (LevelSet n ℓ) (LevelSet n ℓ) ℝ),
       (∀ i, (H i).IsUniform 3) → (∀ i, (H i).IsMatching) →
@@ -1130,8 +1136,11 @@ theorem spectral_certificate_bound {k n ℓ : ℕ} (H : Fin k → Hypergraph n)
 whose union has every pair degree at most `d`,
 `𝔼_b[val(f_b)] ≤ C · n · √k · d · (nk)^{1/8} · log^{1/4} n` for one absolute constant `C`.
 **Deviation:** the hypothesis `c · k ≤ n` is not in the lemma's statement; the proof needs it
-(the footnote to [AGKM23, Def. 4.4] uses `k ≤ n/c'` to get level `ℓ ≥ 2`). -/
-theorem three_xor_refutation :
+(the footnote to [AGKM23, Def. 4.4] uses `k ≤ n/c'` to get level `ℓ ≥ 2`).
+
+**Deviation:** The paper uses Fact 2.5 (Matrix Khintchine), which is taken here as a named
+hypothesis. -/
+theorem three_xor_refutation (hK : MatrixKhintchine) :
     ∃ C c : ℝ, 0 < C ∧ 0 < c ∧ ∀ (k n d : ℕ) (H : Fin k → Hypergraph n),
       (∀ i, (H i).IsUniform 3) → (∀ i, (H i).IsMatching) →
       Hypergraph.pairDegreeBound (univ.biUnion H) d → 2 ≤ n → 0 < k → c * k ≤ n →
@@ -1181,8 +1190,11 @@ theorem normal_form_reduction (q : ℕ) :
 
 /-- **Main theorem, normal form** [AGKM23, Thm. 1 for normally decodable codes]: there is one
 absolute constant `C` such that every `(3, δ, ε)`-normally decodable code satisfies
-`k³ ≤ C · n · log⁶ n / (ε¹⁶ δ¹⁶)`. -/
-theorem main_theorem_ldc_lower_bound :
+`k³ ≤ C · n · log⁶ n / (ε¹⁶ δ¹⁶)`.
+
+**Deviation:** The paper uses Fact 2.5 (Matrix Khintchine), which is taken here as a named
+hypothesis. -/
+theorem main_theorem_ldc_lower_bound (hK : MatrixKhintchine) :
     ∃ C : ℝ, 0 < C ∧ ∀ (k n : ℕ) (L : NormalLDC k n) (code : (Fin k → Bool) → Fin n → Bool),
       Decodes L code → 2 ≤ n →
       (k : ℝ) ^ 3 ≤ C * n * Real.log n ^ 6 / (L.epsilon ^ 16 * L.delta ^ 16) := by
@@ -1190,8 +1202,11 @@ theorem main_theorem_ldc_lower_bound :
 
 /-- **Even-`q` lower bound, normal form** [AGKM23, Thm. 5.1(1) for normally decodable
 codes]: for each even `q ≥ 2` there is a constant `C`, depending only on `q`, such that every
-`(q, δ, ε)`-normally decodable code satisfies `k ≤ C · n^{1-2/q} · log n / (ε² δ²)`. -/
-theorem even_q_ldc_lower_bound (q : ℕ) (hq : 2 ≤ q) (hq_even : Even q) :
+`(q, δ, ε)`-normally decodable code satisfies `k ≤ C · n^{1-2/q} · log n / (ε² δ²)`.
+
+**Deviation:** The paper uses Fact 2.5 (Matrix Khintchine), which is taken here as a named
+hypothesis. -/
+theorem even_q_ldc_lower_bound (hK : MatrixKhintchine) (q : ℕ) (hq : 2 ≤ q) (hq_even : Even q) :
     ∃ C : ℝ, 0 < C ∧ ∀ (k n : ℕ) (L : NormalLDCq q k n), 2 ≤ n →
       (k : ℝ) ≤ C * (n : ℝ) ^ (1 - 2 / (q : ℝ)) * Real.log n / (L.epsilon ^ 2 * L.delta ^ 2) := by
   sorry
