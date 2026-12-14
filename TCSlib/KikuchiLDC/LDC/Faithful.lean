@@ -5,6 +5,8 @@ Released under Apache 2.0 license as described in the file LICENSE.
 import Mathlib.Analysis.InnerProductSpace.PiL2
 import Mathlib.InformationTheory.Hamming
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import Mathlib.Data.Finset.Powerset
+import Mathlib.Data.Finset.SymmDiff
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Topology.Algebra.Module.FiniteDimension
 import TCSlib.KikuchiLDC.LDC.Defs
@@ -223,13 +225,151 @@ open Classical in
 `ℓ ≥ 2`, there are exactly `4 · C(2n-4, ℓ-2)` pairs `(S, T)` of `ℓ`-subsets of `[n] × [2]`
 with `S ↔^{C,C'} T`. **Deviation:** this is the count before half-clause pruning; Lemma 4.7's
 lower bound `2 · C(2n-4, ℓ-2)` for the pruned matrix needs [AGKM23, Defs. 4.3, 4.8], which are
-not formalized yet. -/
+not formalized yet.
+
+**Proof sketch.** The two lifted pairs lie in disjoint copies. A valid first set chooses
+one element from each lifted pair and an `(ℓ − 2)`-subset of their complement. Taking the
+symmetric difference with the union of the lifted pairs forces the second set. It swaps the
+chosen element in each pair and preserves the rest of the set, so the second set also has
+size `ℓ` and meets each lifted pair once. This gives a bijection with the three independent
+choices, whose cardinalities multiply to `4 · C(2n-4, ℓ-2)`. -/
 theorem linked_pair_count {n ℓ : ℕ} (C C' : Finset (Fin n)) (hC : C.card = 2)
     (hC' : C'.card = 2) (hℓ : 2 ≤ ℓ) :
     ((univ : Finset (Finset (DoubleCopy n) × Finset (DoubleCopy n))).filter
         fun ST => ST.1.card = ℓ ∧ ST.2.card = ℓ ∧ Linked C C' ST.1 ST.2).card =
       4 * (2 * n - 4).choose (ℓ - 2) := by
-  sorry
+  let A := liftCopy1 C
+  let B := liftCopy2 C'
+  let X := A ∪ B
+  let U := (univ : Finset (DoubleCopy n)) \ X
+  let valid := (univ : Finset (Finset (DoubleCopy n))).filter fun S =>
+    S.card = ℓ ∧ (S ∩ A).card = 1 ∧ (S ∩ B).card = 1
+  let choices := (A.powersetCard 1 ×ˢ B.powersetCard 1) ×ˢ U.powersetCard (ℓ - 2)
+  -- The lifted pairs are disjoint and partition any set together with the outside part.
+  have hDisjoint : Disjoint A B := by
+    refine Finset.disjoint_left.mpr ?_
+    intro x hxA hxB
+    obtain ⟨a, _, ha⟩ := Finset.mem_map.mp hxA
+    obtain ⟨b, _, hb⟩ := Finset.mem_map.mp hxB
+    have h : (0 : Fin 2) = 1 := congrArg Prod.snd (ha.trans hb.symm)
+    exact (by decide : (0 : Fin 2) ≠ 1) h
+  have hSizes : A.card = 2 ∧ B.card = 2 ∧ U.card = 2 * n - 4 := by
+    have hA : A.card = 2 := (card_map _).trans hC
+    have hB : B.card = 2 := (card_map _).trans hC'
+    refine ⟨hA, hB, ?_⟩
+    change ((univ : Finset (DoubleCopy n)) \ X).card = _
+    rw [card_sdiff_of_subset (subset_univ _)]
+    change (univ : Finset (DoubleCopy n)).card - (A ∪ B).card = _
+    rw [card_union_of_disjoint hDisjoint, hA, hB]
+    simp [Fintype.card_prod, Nat.mul_comm]
+  have hPartition (S : Finset (DoubleCopy n)) :
+      (S ∩ A).card + (S ∩ B).card + (S \ X).card = S.card := by
+    have hParts : Disjoint (S ∩ A) (S ∩ B) :=
+      hDisjoint.mono inter_subset_right inter_subset_right
+    have hInter : (S ∩ X).card = (S ∩ A).card + (S ∩ B).card := by
+      change (S ∩ (A ∪ B)).card = _
+      rw [inter_union_distrib_left, card_union_of_disjoint hParts]
+    rw [← hInter, card_inter_add_card_sdiff]
+  -- Flipping the lifted pairs preserves their intersection sizes and the outside part.
+  have hFlip (S : Finset (DoubleCopy n)) (hA : (S ∩ A).card = 1)
+      (hB : (S ∩ B).card = 1) :
+      (symmDiff S X).card = S.card ∧
+        (symmDiff S X ∩ A).card = 1 ∧ (symmDiff S X ∩ B).card = 1 := by
+    have hSwap (P : Finset (DoubleCopy n)) (hPX : P ⊆ X)
+        (hP : P.card = 2) (hSP : (S ∩ P).card = 1) :
+        (symmDiff S X ∩ P).card = 1 := by
+      have hSet : symmDiff S X ∩ P = P \ S := by
+        ext x
+        simp only [mem_inter, mem_symmDiff, mem_sdiff]
+        by_cases hx : x ∈ P
+        · simp [hx, hPX hx]
+        · simp [hx]
+      rw [hSet, card_sdiff, hP, hSP]
+    have hA' := hSwap A subset_union_left hSizes.1 hA
+    have hB' := hSwap B subset_union_right hSizes.2.1 hB
+    refine ⟨?_, hA', hB'⟩
+    have hS := hPartition S
+    have hT := hPartition (symmDiff S X)
+    rw [hA, hB] at hS
+    rw [hA', hB', symmDiff_sdiff_right] at hT
+    exact hT.symm.trans hS
+  -- The symmetric-difference equation determines the second set from the first.
+  have hPairs :
+      (univ.filter fun ST : Finset (DoubleCopy n) × Finset (DoubleCopy n) =>
+        ST.1.card = ℓ ∧ ST.2.card = ℓ ∧ Linked C C' ST.1 ST.2) =
+        valid.image (fun S => (S, symmDiff S X)) := by
+    have hX : symmDiff A B = X := symmDiff_eq_union hDisjoint
+    ext ST
+    rcases ST with ⟨S, T⟩
+    simp only [valid, mem_filter, mem_univ, true_and, mem_image]
+    constructor
+    · rintro ⟨hS, _, hDiff, hA, hB, _, _⟩
+      change symmDiff S T = symmDiff A B at hDiff
+      have hT : symmDiff S X = T := by
+        rw [← hX, ← hDiff, symmDiff_symmDiff_cancel_left]
+      exact ⟨S, ⟨hS, hA, hB⟩, congrArg (Prod.mk S) hT⟩
+    · rintro ⟨W, ⟨hW, hA, hB⟩, hPair⟩
+      cases hPair
+      obtain ⟨hT, hA', hB'⟩ := hFlip S hA hB
+      refine ⟨hW, hT.trans hW, ?_, hA, hB, hA', hB'⟩
+      change symmDiff S (symmDiff S X) = symmDiff A B
+      rw [symmDiff_symmDiff_cancel_left, hX]
+  -- Splitting a valid first set and reassembling the three choices are inverse maps.
+  have hChoices : valid.card = choices.card := by
+    let split (S : Finset (DoubleCopy n)) := ((S ∩ A, S ∩ B), S \ X)
+    let assemble (p : (Finset (DoubleCopy n) × Finset (DoubleCopy n)) ×
+        Finset (DoubleCopy n)) := p.1.1 ∪ p.1.2 ∪ p.2
+    have hRecover (p) (hp : p ∈ choices) : split (assemble p) = p := by
+      rcases p with ⟨⟨P, Q⟩, R⟩
+      simp only [choices, mem_product, mem_powersetCard] at hp
+      obtain ⟨⟨⟨hP, _⟩, ⟨hQ, _⟩⟩, hR, _⟩ := hp
+      simp only [split, assemble, Prod.mk.injEq]
+      refine ⟨⟨?_, ?_⟩, ?_⟩
+      all_goals
+        ext x
+        have hxP : x ∈ P → x ∈ A := fun hx => hP hx
+        have hxQ : x ∈ Q → x ∈ B := fun hx => hQ hx
+        have hxR : x ∈ R → x ∉ A ∧ x ∉ B := by
+          intro hx
+          have hn := (mem_sdiff.mp (hR hx)).2
+          simpa only [X, mem_union, not_or] using hn
+        have hxAB : x ∈ A → x ∉ B := fun hx => disjoint_left.mp hDisjoint hx
+        simp only [X, mem_inter, mem_union, mem_sdiff]
+        tauto
+    refine card_nbij' split assemble ?_ ?_ ?_ (fun p hp => hRecover p hp)
+    · intro S hS
+      change split S ∈ choices
+      obtain ⟨_, hCard, hA, hB⟩ := mem_filter.mp hS
+      have hOutside := hPartition S
+      simp only [choices, split, mem_product, mem_powersetCard]
+      refine ⟨⟨⟨inter_subset_right, hA⟩, ⟨inter_subset_right, hB⟩⟩, ?_, ?_⟩
+      · exact sdiff_subset_sdiff (subset_univ _) (Subset.rfl)
+      · omega
+    · intro p hp
+      change p ∈ choices at hp
+      have hParts := hRecover p hp
+      have hSizesP := hp
+      simp only [choices, mem_product, mem_powersetCard] at hSizesP
+      obtain ⟨⟨⟨_, hP⟩, ⟨_, hQ⟩⟩, _, hR⟩ := hSizesP
+      have hA := congrArg (fun q => q.1.1.card) hParts
+      have hB := congrArg (fun q => q.1.2.card) hParts
+      have hU := congrArg (fun q => q.2.card) hParts
+      change ((assemble p) ∩ A).card = p.1.1.card at hA
+      change ((assemble p) ∩ B).card = p.1.2.card at hB
+      change ((assemble p) \ X).card = p.2.card at hU
+      rw [hP] at hA
+      rw [hQ] at hB
+      rw [hR] at hU
+      have hTotal := hPartition (assemble p)
+      exact mem_filter.mpr ⟨mem_univ _, by omega, hA, hB⟩
+    · intro S _
+      ext x
+      simp only [assemble, split, X, mem_inter, mem_union, mem_sdiff]
+      tauto
+  have hCount : choices.card = 4 * (2 * n - 4).choose (ℓ - 2) := by
+    simp only [choices, card_product, card_powersetCard, Nat.choose_one_right,
+      hSizes.1, hSizes.2.1, hSizes.2.2]
+  rw [hPairs, card_image_of_injective _ (fun _ _ h => congrArg Prod.fst h), hChoices, hCount]
 
 /-- The spectral norm `‖M‖₂` of a real matrix: the operator norm of `M` acting on Euclidean
 space. -/
