@@ -108,23 +108,6 @@ structure NormalLDCq (q k n : ℕ) where
     (1 / 2 + epsilon) * (2 : ℝ) ^ k ≤
       ((univ.filter fun b : Fin k → Bool => sgn (b i) = ∏ v ∈ C, sgn (code b v)).card : ℝ)
 
-/-- **Main theorem, normal form** [AGKM23, Thm. 1 for normally decodable codes]: there is one
-absolute constant `C` such that every `(3, δ, ε)`-normally decodable code satisfies
-`k³ ≤ C · n · log⁶ n / (ε¹⁶ δ¹⁶)`. -/
-theorem main_theorem_ldc_lower_bound :
-    ∃ C : ℝ, 0 < C ∧ ∀ (k n : ℕ) (L : NormalLDC k n) (code : (Fin k → Bool) → Fin n → Bool),
-      Decodes L code → 2 ≤ n →
-      (k : ℝ) ^ 3 ≤ C * n * Real.log n ^ 6 / (L.epsilon ^ 16 * L.delta ^ 16) := by
-  sorry
-
-/-- **Even-`q` lower bound, normal form** [AGKM23, Thm. 5.1(1) for normally decodable
-codes]: for each even `q ≥ 2` there is a constant `C`, depending only on `q`, such that every
-`(q, δ, ε)`-normally decodable code satisfies `k ≤ C · n^{1-2/q} · log n / (ε² δ²)`. -/
-theorem even_q_ldc_lower_bound (q : ℕ) (hq : 2 ≤ q) (hq_even : Even q) :
-    ∃ C : ℝ, 0 < C ∧ ∀ (k n : ℕ) (L : NormalLDCq q k n), 2 ≤ n →
-      (k : ℝ) ≤ C * (n : ℝ) ^ (1 - 2 / (q : ℝ)) * Real.log n / (L.epsilon ^ 2 * L.delta ^ 2) := by
-  sorry
-
 /-- **High-value observation** [AGKM23, eq. (1)]: for a normally decodable code,
 the expected value `𝔼_b[val(ψ_b)]` of the normalized 3-XOR polynomial is at least `2ε`.
 
@@ -317,6 +300,21 @@ def twoXorPoly {k n p : ℕ} (G : Fin k → Finset (Fin n × Fin p))
 def twoXorVal {k n p : ℕ} (G : Fin k → Finset (Fin n × Fin p)) (b : Fin k → Bool) : ℝ :=
   univ.sup' univ_nonempty fun xy : (Fin n → Bool) × (Fin p → Bool) => twoXorPoly G b xy.1 xy.2
 
+/-- The spectral norm `‖M‖₂` of a real matrix: the operator norm of `M` acting on Euclidean
+space. -/
+def specNorm {m p : Type*} [Fintype m] [Fintype p] [DecidableEq p] (M : Matrix m p ℝ) : ℝ :=
+  ‖LinearMap.toContinuousLinearMap (Matrix.toEuclideanLin M)‖
+
+/-- **Matrix Khintchine, Rademacher series** [AGKM23, Fact 2.5] [Tro15, Thm. 4.1.1]: for fixed real `d₁ × d₂`
+matrices `B₁, …, B_k` and uniform random signs, `𝔼‖∑ bᵢ Bᵢ‖ ≤ √(2 v log(d₁ + d₂))`, where
+`v = max(‖∑ Bᵢ Bᵢᵀ‖, ‖∑ Bᵢᵀ Bᵢ‖)`. An external result, so it is a named hypothesis for
+downstream theorems rather than a theorem here. -/
+def MatrixKhintchine : Prop :=
+  ∀ (k d₁ d₂ : ℕ) (B : Fin k → Matrix (Fin d₁) (Fin d₂) ℝ),
+    (avg fun b => specNorm (∑ i, (sgn (b i) : ℝ) • B i)) ≤
+      Real.sqrt (2 * max (specNorm (∑ i, B i * Matrix.transpose (B i)))
+        (specNorm (∑ i, Matrix.transpose (B i) * B i)) * Real.log ((d₁ + d₂ : ℕ) : ℝ))
+
 /-- **2-XOR refutation** [AGKM23, Lemma 3.3]: there is one absolute constant `C` such that for
 bipartite matchings `G₁, …, G_k` from `[n]` to `P` with `|P| ≤ nk/d`,
 `𝔼_b[val(g_b)] ≤ C · n · k · √(log n / d)`. -/
@@ -334,19 +332,6 @@ def xorPolyRaw {k n : ℕ} (H : Fin k → Hypergraph n) (b : Fin k → Bool) (x 
 /-- `val(f_b)`, the maximum of `f_b` over all `±1` assignments. -/
 def xorValRaw {k n : ℕ} (H : Fin k → Hypergraph n) (b : Fin k → Bool) : ℝ :=
   univ.sup' univ_nonempty fun x : Fin n → Bool => xorPolyRaw H b x
-
-/-- **3-XOR refutation** [AGKM23, Lemma 3.4]: for 3-uniform matchings `H₁, …, H_k` on `[n]`
-whose union has every pair degree at most `d`,
-`𝔼_b[val(f_b)] ≤ C · n · √k · d · (nk)^{1/8} · log^{1/4} n` for one absolute constant `C`.
-**Deviation:** the hypothesis `c · k ≤ n` is not in the lemma's statement; the proof needs it
-(the footnote to [AGKM23, Def. 4.4] uses `k ≤ n/c'` to get level `ℓ ≥ 2`). -/
-theorem three_xor_refutation :
-    ∃ C c : ℝ, 0 < C ∧ 0 < c ∧ ∀ (k n d : ℕ) (H : Fin k → Hypergraph n),
-      (∀ i, (H i).IsUniform 3) → (∀ i, (H i).IsMatching) →
-      Hypergraph.pairDegreeBound (univ.biUnion H) d → 2 ≤ n → 0 < k → c * k ≤ n →
-      avg (fun b => xorValRaw H b) ≤
-        C * n * Real.sqrt k * d * ((n : ℝ) * k) ^ ((1 : ℝ) / 8) * Real.log n ^ ((1 : ℝ) / 4) := by
-  sorry
 
 /-- The derived 4-XOR polynomial [AGKM23, §4]. For `L ⊆ [k]` (given by `inL`) and `R` its
 complement, `f_{L,R}(x) = ∑_{i ∈ L, j ∈ R} ∑_u ∑_{(u,C) ∈ Hᵢ, (u,C') ∈ Hⱼ} bᵢ bⱼ x_C x_{C'}`,
@@ -746,21 +731,6 @@ theorem linked_pair_count {n ℓ : ℕ} (C C' : Finset (Fin n)) (hC : C.card = 2
       hSizes.1, hSizes.2.1, hSizes.2.2]
   rw [hPairs, card_image_of_injective _ (fun _ _ h => congrArg Prod.fst h), hChoices, hCount]
 
-/-- The spectral norm `‖M‖₂` of a real matrix: the operator norm of `M` acting on Euclidean
-space. -/
-def specNorm {m p : Type*} [Fintype m] [Fintype p] [DecidableEq p] (M : Matrix m p ℝ) : ℝ :=
-  ‖LinearMap.toContinuousLinearMap (Matrix.toEuclideanLin M)‖
-
-/-- **Matrix Khintchine, Rademacher series** [AGKM23, Fact 2.5] [Tro15, Thm. 4.1.1]: for fixed real `d₁ × d₂`
-matrices `B₁, …, B_k` and uniform random signs, `𝔼‖∑ bᵢ Bᵢ‖ ≤ √(2 v log(d₁ + d₂))`, where
-`v = max(‖∑ Bᵢ Bᵢᵀ‖, ‖∑ Bᵢᵀ Bᵢ‖)`. An external result, so it is a named hypothesis for
-downstream theorems rather than a theorem here. -/
-def MatrixKhintchine : Prop :=
-  ∀ (k d₁ d₂ : ℕ) (B : Fin k → Matrix (Fin d₁) (Fin d₂) ℝ),
-    (avg fun b => specNorm (∑ i, (sgn (b i) : ℝ) • B i)) ≤
-      Real.sqrt (2 * max (specNorm (∑ i, B i * Matrix.transpose (B i)))
-        (specNorm (∑ i, Matrix.transpose (B i) * B i)) * Real.log ((d₁ + d₂ : ℕ) : ℝ))
-
 /-- The `ℓ`-subsets of `[n] × [2]`, which index the Kikuchi matrices [AGKM23, Def. 4.4]. -/
 abbrev LevelSet (n ℓ : ℕ) : Type := {S : Finset (DoubleCopy n) // S.card = ℓ}
 
@@ -1156,6 +1126,19 @@ theorem spectral_certificate_bound {k n ℓ : ℕ} (H : Fin k → Hypergraph n)
       _ = _ := by rw [div_mul_eq_mul_div]
   exact hBound
 
+/-- **3-XOR refutation** [AGKM23, Lemma 3.4]: for 3-uniform matchings `H₁, …, H_k` on `[n]`
+whose union has every pair degree at most `d`,
+`𝔼_b[val(f_b)] ≤ C · n · √k · d · (nk)^{1/8} · log^{1/4} n` for one absolute constant `C`.
+**Deviation:** the hypothesis `c · k ≤ n` is not in the lemma's statement; the proof needs it
+(the footnote to [AGKM23, Def. 4.4] uses `k ≤ n/c'` to get level `ℓ ≥ 2`). -/
+theorem three_xor_refutation :
+    ∃ C c : ℝ, 0 < C ∧ 0 < c ∧ ∀ (k n d : ℕ) (H : Fin k → Hypergraph n),
+      (∀ i, (H i).IsUniform 3) → (∀ i, (H i).IsMatching) →
+      Hypergraph.pairDegreeBound (univ.biUnion H) d → 2 ≤ n → 0 < k → c * k ≤ n →
+      avg (fun b => xorValRaw H b) ≤
+        C * n * Real.sqrt k * d * ((n : ℝ) * k) ^ ((1 : ℝ) / 8) * Real.log n ^ ((1 : ℝ) / 4) := by
+  sorry
+
 /-- A randomized decoder making at most `q` adaptive queries: a finite probability
 distribution over decision trees of depth at most `q`. -/
 structure QueryDecoder (q n : ℕ) where
@@ -1194,6 +1177,23 @@ theorem normal_form_reduction (q : ℕ) :
     ∃ c : ℕ, 0 < c ∧ ∀ (k n : ℕ) (δ ε : ℝ), 0 < δ → 0 < ε → ∀ _C : LDC q k n δ ε,
       ∃ (n' : ℕ) (L : NormalLDCq q k n'), n' ≤ c * n ∧
         ε * δ / (3 * q ^ 2 * 2 ^ (q - 1)) ≤ L.delta ∧ ε / 2 ^ (2 * q) ≤ L.epsilon := by
+  sorry
+
+/-- **Main theorem, normal form** [AGKM23, Thm. 1 for normally decodable codes]: there is one
+absolute constant `C` such that every `(3, δ, ε)`-normally decodable code satisfies
+`k³ ≤ C · n · log⁶ n / (ε¹⁶ δ¹⁶)`. -/
+theorem main_theorem_ldc_lower_bound :
+    ∃ C : ℝ, 0 < C ∧ ∀ (k n : ℕ) (L : NormalLDC k n) (code : (Fin k → Bool) → Fin n → Bool),
+      Decodes L code → 2 ≤ n →
+      (k : ℝ) ^ 3 ≤ C * n * Real.log n ^ 6 / (L.epsilon ^ 16 * L.delta ^ 16) := by
+  sorry
+
+/-- **Even-`q` lower bound, normal form** [AGKM23, Thm. 5.1(1) for normally decodable
+codes]: for each even `q ≥ 2` there is a constant `C`, depending only on `q`, such that every
+`(q, δ, ε)`-normally decodable code satisfies `k ≤ C · n^{1-2/q} · log n / (ε² δ²)`. -/
+theorem even_q_ldc_lower_bound (q : ℕ) (hq : 2 ≤ q) (hq_even : Even q) :
+    ∃ C : ℝ, 0 < C ∧ ∀ (k n : ℕ) (L : NormalLDCq q k n), 2 ≤ n →
+      (k : ℝ) ≤ C * (n : ℝ) ^ (1 - 2 / (q : ℝ)) * Real.log n / (L.epsilon ^ 2 * L.delta ^ 2) := by
   sorry
 
 end KikuchiLDC.Faithful
