@@ -126,12 +126,123 @@ theorem even_q_ldc_lower_bound (q : ℕ) (hq : 2 ≤ q) (hq_even : Even q) :
   sorry
 
 /-- **High-value observation** [AGKM23, eq. (vallowerbound)]: for a normally decodable code,
-the expected value `𝔼_b[val(ψ_b)]` of the normalized 3-XOR polynomial is at least `2ε`. -/
+the expected value `𝔼_b[val(ψ_b)]` of the normalized 3-XOR polynomial is at least `2ε`.
+
+**Proof sketch.** Evaluate each polynomial at the signed encoding of its message. The
+maximum is at least this evaluation. Each edge contributes `1` on a successful decoding and
+`−1` on a failure, so its sum over messages is at least `2ε` times the number of messages.
+Summing over all edges and dividing by the number of edges and messages gives the result. -/
 theorem high_value_observation {k n : ℕ} (L : NormalLDC k n)
     (code : (Fin k → Bool) → Fin n → Bool) (hdec : Decodes L code)
     (hm : 0 < L.totalConstraints) :
     2 * L.epsilon ≤ avg fun b => L.xorVal fun i => sgn (b i) := by
-  sorry
+  classical
+  let m : ℝ := L.totalConstraints
+  let N : ℝ := (2 : ℝ) ^ k
+  let encode (b : Fin k → Bool) (v : Fin n) := sgn (code b v)
+  let term (b : Fin k → Bool) (x : Fin n → ℤ) (i : Fin k) (C : Finset (Fin n)) : ℝ :=
+    (sgn (b i) : ℝ) * (assignment_prod x C : ℝ)
+  have hm' : 0 < m := Nat.cast_pos.mpr hm
+  have hN : 0 < N := by
+    change 0 < (2 : ℝ) ^ k
+    positivity
+  have hSign (a : Bool) : IsPMOne (sgn a) := by
+    cases a <;> first | exact Or.inl rfl | exact Or.inr rfl
+  have hCounts : (∑ i : Fin k, ((L.matching i).card : ℝ)) = m ∧
+      ((univ : Finset (Fin k → Bool)).card : ℝ) = N := by
+    constructor
+    · change _ = ((∑ i : Fin k, (L.matching i).card : ℕ) : ℝ)
+      rw [Nat.cast_sum]
+    · simp [N]
+  -- A signed constraint is the indicator of successful decoding, rescaled to ±1.
+  have hTerm (b : Fin k → Bool) (x : Fin n → ℤ) (hx : ∀ v, IsPMOne (x v))
+      (i : Fin k) (C : Finset (Fin n)) :
+      term b x i C = if sgn (b i) = assignment_prod x C then 1 else -1 := by
+    have hProduct (D : Finset (Fin n)) : IsPMOne (∏ v ∈ D, x v) := by
+      change (∏ v ∈ D, x v) = 1 ∨ (∏ v ∈ D, x v) = -1
+      induction D using Finset.induction_on with
+      | empty => exact Or.inl (prod_empty)
+      | @insert v D hv ih =>
+        rw [prod_insert hv]
+        rcases hx v with h | h <;> rcases ih with hD | hD <;> norm_num [h, hD]
+    have hP : IsPMOne (assignment_prod x C) := hProduct C
+    dsimp only [term]
+    rcases hSign (b i) with h | h <;> rcases hP with hp | hp <;> norm_num [h, hp]
+  have hPoly (b : Fin k → Bool) (x : Fin n → ℤ) :
+      L.xorPoly (fun i => sgn (b i)) x = (∑ i, ∑ C ∈ L.matching i, term b x i C) / m := by
+    change (1 / m) * (∑ i, (sgn (b i) : ℝ) *
+      ∑ C ∈ L.matching i, (assignment_prod x C : ℝ)) = _
+    rw [one_div_mul_eq_div]
+    congr 1
+    exact sum_congr rfl (fun i _ => mul_sum _ _ _)
+  -- The signed encoding is one of the assignments available to the maximum.
+  have hMax (b : Fin k → Bool) :
+      L.xorPoly (fun i => sgn (b i)) (encode b) ≤ L.xorVal (fun i => sgn (b i)) := by
+    let vals (x : Fin n → ℤ) : ℝ :=
+      ⨆ _ : ∀ v, IsPMOne (x v), L.xorPoly (fun i => sgn (b i)) x
+    have hBdd : BddAbove (Set.range vals) := by
+      refine ⟨1, ?_⟩
+      rintro _ ⟨x, rfl⟩
+      change (⨆ _ : ∀ v, IsPMOne (x v), L.xorPoly (fun i => sgn (b i)) x) ≤ 1
+      by_cases hx : ∀ v, IsPMOne (x v)
+      · rw [ciSup_pos hx, hPoly, div_le_iff₀ hm', one_mul, ← hCounts.1]
+        refine sum_le_sum fun i _ => ?_
+        calc
+          _ ≤ ∑ C ∈ L.matching i, (1 : ℝ) := by
+            refine sum_le_sum fun C _ => ?_
+            rw [hTerm b x hx]
+            split <;> norm_num
+          _ = _ := by simp
+      · letI : IsEmpty (∀ v, IsPMOne (x v)) := ⟨hx⟩
+        rw [Real.iSup_of_isEmpty]
+        norm_num
+    have hx : ∀ v, IsPMOne (encode b v) := fun v => hSign (code b v)
+    have hValue : vals (encode b) = L.xorPoly (fun i => sgn (b i)) (encode b) :=
+      ciSup_pos hx
+    change _ ≤ ⨆ x, vals x
+    rw [← hValue]
+    exact le_ciSup hBdd _
+  -- Apply the decoding guarantee edge by edge, then sum before normalizing.
+  have hEdge (i : Fin k) (C : Finset (Fin n)) (hC : C ∈ L.matching i) :
+      2 * L.epsilon * N ≤ ∑ b, term b (encode b) i C := by
+    let success (b : Fin k → Bool) := sgn (b i) = assignment_prod (encode b) C
+    have hDecode : (1 / 2 + L.epsilon) * N ≤
+        ((univ.filter success).card : ℝ) := hdec i C hC
+    have hCount : (∑ b, if success b then (1 : ℝ) else 0) =
+        ((univ.filter success).card : ℝ) := by
+      rw [← sum_filter]
+      simp
+    have hRewrite (b : Fin k → Bool) :
+        term b (encode b) i C = 2 * (if success b then (1 : ℝ) else 0) - 1 := by
+      rw [hTerm b (encode b) (fun v => hSign (code b v))]
+      change (if success b then (1 : ℝ) else -1) = _
+      by_cases h : success b <;> norm_num [h]
+    simp_rw [hRewrite]
+    rw [sum_sub_distrib, ← mul_sum, hCount]
+    simp only [sum_const, nsmul_eq_mul, mul_one, hCounts.2]
+    linarith
+  have hTotal :
+      2 * L.epsilon * N * m ≤ ∑ b, ∑ i, ∑ C ∈ L.matching i, term b (encode b) i C := by
+    calc
+      _ = ∑ i, ∑ _C ∈ L.matching i, 2 * L.epsilon * N := by
+        simp only [sum_const, nsmul_eq_mul]
+        rw [← sum_mul, hCounts.1, mul_comm m]
+      _ ≤ ∑ i, ∑ C ∈ L.matching i, ∑ b, term b (encode b) i C :=
+        sum_le_sum fun i _ => sum_le_sum fun C hC => hEdge i C hC
+      _ = ∑ i, ∑ b, ∑ C ∈ L.matching i, term b (encode b) i C :=
+        sum_congr rfl (fun i _ => sum_comm)
+      _ = _ := sum_comm
+  have hAverage : 2 * L.epsilon ≤ avg fun b => L.xorVal fun i => sgn (b i) := by
+    unfold avg
+    apply (le_div_iff₀ hN).2
+    calc
+      _ ≤ (∑ b, ∑ i, ∑ C ∈ L.matching i, term b (encode b) i C) / m :=
+        (le_div_iff₀ hm').2 hTotal
+      _ = ∑ b, L.xorPoly (fun i => sgn (b i)) (encode b) := by
+        rw [sum_div]
+        exact sum_congr rfl (fun b _ => (hPoly b (encode b)).symm)
+      _ ≤ _ := sum_le_sum fun b _ => hMax b
+  exact hAverage
 
 /-- **Hypergraph decomposition** [AGKM23, Lemma 3.3]: there are sub-hypergraphs `H'ᵢ ⊆ Hᵢ`
 whose union has every pair degree at most `d`, and every removed hyperedge contains a pair
