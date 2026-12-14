@@ -585,14 +585,157 @@ def kikuchiRow {k n ℓ : ℕ} (H : Fin k → Hypergraph n) (inL b : Fin k → B
 open Classical in
 /-- **Row and column bound** [AGKM23, Lemma 4.6]: if every pair of vertices lies in at most `d`
 hyperedges of `⋃ Hᵢ`, then for `i ∈ L` every row and every column of `Bᵢ` has at most `2d`
-nonzero entries. -/
+nonzero entries.
+
+**Proof sketch.** A nonzero row entry supplies a half clause contained in the row index.
+The block condition allows at most one such half clause, so every contributing block uses
+the same two vertices. Its first vertex determines an edge of the matching at index `i`.
+That edge gives at most two choices for the shared vertex. For each choice, the shared vertex
+and the second half-clause vertex lie together in at most `d` edges of the union. The two edges
+and the shared vertex determine the column by symmetric difference. This bounds the row count
+by `2d`, and symmetry gives the column count. -/
 theorem row_bound_le_two_d {k n ℓ d : ℕ} (H : Fin k → Hypergraph n)
     (huni : ∀ i, (H i).IsUniform 3) (hmatch : ∀ i, (H i).IsMatching)
     (hdeg : Hypergraph.pairDegreeBound (univ.biUnion H) d)
     (inL b : Fin k → Bool) (i : Fin k) (hi : inL i = true) (S : LevelSet n ℓ) :
     (univ.filter fun T => kikuchiRow (ℓ := ℓ) H inL b i S T ≠ 0).card ≤ 2 * d ∧
       (univ.filter fun T => kikuchiRow (ℓ := ℓ) H inL b i T S ≠ 0).card ≤ 2 * d := by
-  sorry
+  classical
+  let support := (univ : Finset (LevelSet n ℓ)).filter fun T =>
+    kikuchiRow H inL b i S T ≠ 0
+  let halves := (halfClauses H inL i).filter (· ⊆ S.1)
+  have hBlockSym (C C' : Finset (Fin n)) (T : LevelSet n ℓ) :
+      kikuchiBlock H inL i C C' S T = kikuchiBlock H inL i C C' T S := by
+    have hLink : Linked C C' S.1 T.1 ↔ Linked C C' T.1 S.1 := by
+      unfold Linked
+      rw [symmDiff_comm S.1 T.1]
+      tauto
+    have hCondition :
+        (Linked C C' S.1 T.1 ∧ halves.card ≤ 1 ∧
+          ((halfClauses H inL i).filter (· ⊆ T.1)).card ≤ 1) ↔
+        (Linked C C' T.1 S.1 ∧ ((halfClauses H inL i).filter (· ⊆ T.1)).card ≤ 1 ∧
+          halves.card ≤ 1) := by
+      rw [hLink]
+      tauto
+    simp only [kikuchiBlock, Matrix.of_apply]
+    by_cases h : Linked C C' S.1 T.1 ∧ halves.card ≤ 1 ∧
+        ((halfClauses H inL i).filter (· ⊆ T.1)).card ≤ 1
+    · rw [if_pos h, if_pos (hCondition.mp h)]
+    · rw [if_neg h, if_neg (fun h' => h (hCondition.mpr h'))]
+  have hSymm (T : LevelSet n ℓ) :
+      kikuchiRow H inL b i S T = kikuchiRow H inL b i T S := by
+    simp only [kikuchiRow, sumShared, Matrix.sum_apply, Matrix.smul_apply, hBlockSym]
+  -- Any nonzero entry has a contributing block whose two half-clause vertices lie in the row.
+  have hNonzero (T : LevelSet n ℓ) (hT : T ∈ support) :
+      ∃ j, inL j = false ∧ ∃ e ∈ H i, ∃ e' ∈ H j, ∃ u ∈ e ∩ e',
+        Linked (e.erase u) (e'.erase u) S.1 T.1 ∧ halves.card ≤ 1 := by
+    have h : kikuchiRow H inL b i S T ≠ 0 := (mem_filter.mp hT).2
+    simp only [kikuchiRow, sumShared, Matrix.sum_apply, Matrix.smul_apply, smul_eq_mul] at h
+    obtain ⟨j, hj, hjNZ⟩ := exists_ne_zero_of_sum_ne_zero h
+    obtain ⟨e, he, heNZ⟩ := exists_ne_zero_of_sum_ne_zero (right_ne_zero_of_mul hjNZ)
+    obtain ⟨e', he', he'NZ⟩ := exists_ne_zero_of_sum_ne_zero heNZ
+    obtain ⟨u, hu, huNZ⟩ := exists_ne_zero_of_sum_ne_zero he'NZ
+    have hCondition : Linked (e.erase u) (e'.erase u) S.1 T.1 ∧
+        halves.card ≤ 1 ∧ ((halfClauses H inL i).filter (· ⊆ T.1)).card ≤ 1 := by
+      by_contra hFalse
+      exact huNZ (if_neg hFalse)
+    exact ⟨j, (mem_filter.mp hj).2, e, he, e', he', u, hu, hCondition.1, hCondition.2.1⟩
+  have hWitness (T : LevelSet n ℓ) (hT : T ∈ support) :
+      ∃ j, ∃ e ∈ H i, ∃ e' ∈ H j, ∃ u ∈ e ∩ e',
+        ∃ v ∈ e.erase u, ∃ w ∈ e'.erase u,
+          ({copy1 v, copy2 w} : Finset (DoubleCopy n)) ∈ halves ∧ halves.card ≤ 1 ∧
+            Linked (e.erase u) (e'.erase u) S.1 T.1 := by
+    obtain ⟨j, hj, e, he, e', he', u, hu, hLink, hSmall⟩ := hNonzero T hT
+    have hLeft : (S.1 ∩ liftCopy1 (e.erase u)).Nonempty :=
+      card_pos.mp (by rw [hLink.2.1]; decide)
+    have hRight : (S.1 ∩ liftCopy2 (e'.erase u)).Nonempty :=
+      card_pos.mp (by rw [hLink.2.2.1]; decide)
+    obtain ⟨p, hp⟩ := hLeft
+    obtain ⟨q, hq⟩ := hRight
+    obtain ⟨v, hv, rfl⟩ := mem_map.mp (mem_inter.mp hp).2
+    obtain ⟨w, hw, rfl⟩ := mem_map.mp (mem_inter.mp hq).2
+    have hPair : ({copy1 v, copy2 w} : Finset (DoubleCopy n)) ∈ halfClausesPair H i j := by
+      unfold halfClausesPair
+      exact mem_biUnion.mpr ⟨e, he, mem_biUnion.mpr ⟨e', he',
+        mem_biUnion.mpr ⟨u, hu, mem_biUnion.mpr ⟨v, hv, mem_image.mpr ⟨w, hw, rfl⟩⟩⟩⟩⟩
+    refine ⟨j, e, he, e', he', u, hu, v, hv, w, hw, mem_filter.mpr ⟨?_, ?_⟩, hSmall, hLink⟩
+    · exact mem_biUnion.mpr ⟨j, mem_filter.mpr ⟨mem_univ _, hj⟩, hPair⟩
+    · intro t ht
+      simp only [mem_insert, mem_singleton] at ht
+      rcases ht with rfl | rfl
+      · exact (mem_inter.mp hp).1
+      · exact (mem_inter.mp hq).1
+  have hComponents (v w v' w' : Fin n)
+      (h : ({copy1 v, copy2 w} : Finset (DoubleCopy n)) = {copy1 v', copy2 w'}) :
+      v = v' ∧ w = w' := by
+    have hCross (a b : Fin n) : copy1 a ≠ copy2 b := by
+      intro heq
+      exact (by decide : (0 : Fin 2) ≠ 1) (congrArg Prod.snd heq)
+    have hLeft : copy1 v ∈ ({copy1 v', copy2 w'} : Finset (DoubleCopy n)) := by
+      rw [← h]
+      exact mem_insert_self _ _
+    have hRight : copy2 w ∈ ({copy1 v', copy2 w'} : Finset (DoubleCopy n)) := by
+      rw [← h]
+      exact mem_insert_of_mem (mem_singleton_self _)
+    simp only [mem_insert, mem_singleton] at hLeft hRight
+    exact ⟨congrArg Prod.fst (hLeft.resolve_right (hCross v w')),
+      congrArg Prod.fst (hRight.resolve_left (hCross v' w).symm)⟩
+  -- One half clause fixes the first edge. Count the remaining partners by pair degree.
+  have hRow : support.card ≤ 2 * d := by
+    by_cases hNonempty : support.Nonempty
+    · obtain ⟨T, hT⟩ := hNonempty
+      obtain ⟨j, e, he, e', he', u, hu, v, hv, w, hw, hHalf, hSmall, hLink⟩ := hWitness T hT
+      let shared := (e.erase v).erase w
+      let containing (a : Fin n) := (univ.biUnion H).filter fun E => ({a, w} : Finset _) ⊆ E
+      let partner (a : Fin n) (E : Finset (Fin n)) :=
+        symmDiff S.1 (symmDiff (liftCopy1 (e.erase a)) (liftCopy2 (E.erase a)))
+      let columns := shared.biUnion fun a => (containing a).image (partner a)
+      have hSubset : support.image Subtype.val ⊆ columns := by
+        intro Q hQ
+        obtain ⟨T', hT', rfl⟩ := mem_image.mp hQ
+        obtain ⟨j', F, hF, F', hF', a, ha, v', hv', w', hw', hHalf', _, hLink'⟩ :=
+          hWitness T' hT'
+        obtain ⟨hvEq, hwEq⟩ :=
+          hComponents v' w' v w (card_le_one_iff.mp hSmall hHalf' hHalf)
+        subst v'
+        subst w'
+        have hEdge : F = e := by
+          by_contra h
+          exact disjoint_left.mp (hmatch i F hF e he h) (mem_of_mem_erase hv') (mem_of_mem_erase hv)
+        subst F
+        have hShared : a ∈ shared :=
+          mem_erase.mpr ⟨(ne_of_mem_erase hw').symm,
+            mem_erase.mpr ⟨(ne_of_mem_erase hv').symm, (mem_inter.mp ha).1⟩⟩
+        have hContains : F' ∈ containing a := by
+          refine mem_filter.mpr ⟨mem_biUnion.mpr ⟨j', mem_univ _, hF'⟩, ?_⟩
+          intro y hy
+          simp only [mem_insert, mem_singleton] at hy
+          rcases hy with rfl | rfl
+          · exact (mem_inter.mp ha).2
+          · exact mem_of_mem_erase hw'
+        have hPartner : partner a F' = T'.1 := by
+          apply symmDiff_right_injective S.1
+          change symmDiff S.1 (symmDiff S.1
+            (symmDiff (liftCopy1 (e.erase a)) (liftCopy2 (F'.erase a)))) = symmDiff S.1 T'.1
+          rw [symmDiff_symmDiff_cancel_left, hLink'.1]
+        exact mem_biUnion.mpr ⟨a, hShared, mem_image.mpr ⟨F', hContains, hPartner⟩⟩
+      have hSharedCard : shared.card ≤ 2 := by
+        refine card_erase_le.trans ?_
+        rw [card_erase_of_mem (mem_of_mem_erase hv), huni i e he]
+      calc
+        _ = (support.image Subtype.val).card := (card_image_of_injective _ Subtype.val_injective).symm
+        _ ≤ columns.card := card_le_card hSubset
+        _ ≤ ∑ a ∈ shared, ((containing a).image (partner a)).card := card_biUnion_le
+        _ ≤ ∑ _a ∈ shared, d :=
+          sum_le_sum fun a ha => card_image_le.trans (hdeg a w (ne_of_mem_erase ha))
+        _ = shared.card * d := by simp
+        _ ≤ 2 * d := Nat.mul_le_mul_right _ hSharedCard
+    · simp [Finset.not_nonempty_iff_eq_empty.mp hNonempty]
+  have hColumn :
+      (univ.filter fun T => kikuchiRow H inL b i T S ≠ 0) = support := by
+    ext T
+    simp only [support, mem_filter, hSymm T]
+  exact ⟨hRow, hColumn ▸ hRow⟩
 
 open Classical in
 /-- `A` is a pruning of the Kikuchi blocks [AGKM23, Def. 4.8]: each `A^{(i,C,C')}` agrees with
