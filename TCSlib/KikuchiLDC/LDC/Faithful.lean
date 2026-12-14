@@ -1215,6 +1215,24 @@ theorem main_theorem_ldc_lower_bound (hK : MatrixKhintchine) :
       (k : ℝ) ^ 3 ≤ C * n * Real.log n ^ 6 / (L.epsilon ^ 16 * L.delta ^ 16) := by
   sorry
 
+/-- The `ℓ`-subsets of the original coordinate set [AGKM23, Def. 5.3]. -/
+private abbrev EvenLevelSet (n ℓ : ℕ) := {S : Finset (Fin n) // S.card = ℓ}
+
+open Classical in
+/-- The single-copy pruned matrix of one matching [AGKM23, Def. 5.3]. -/
+private def evenKikuchiBlock {n ℓ : ℕ} (J : Hypergraph n) :
+    Matrix (EvenLevelSet n ℓ) (EvenLevelSet n ℓ) ℝ :=
+  Matrix.of fun S T =>
+    if symmDiff S.1 T.1 ∈ J ∧
+      (∀ E ∈ J, E ≠ symmDiff S.1 T.1 →
+        (symmDiff S.1 E).card ≠ ℓ ∧ (symmDiff T.1 E).card ≠ ℓ)
+    then 1 else 0
+
+/-- The sign-weighted sum of single-copy matching matrices [AGKM23, Def. 5.3]. -/
+private def evenKikuchiMatrix {k n ℓ : ℕ} (H : Fin k → Hypergraph n)
+    (b : Fin k → Bool) : Matrix (EvenLevelSet n ℓ) (EvenLevelSet n ℓ) ℝ :=
+  ∑ i, (sgn (b i) : ℝ) • evenKikuchiBlock (H i)
+
 /-- **Even-`q` lower bound, normal form** [AGKM23, Thm. 5.1(1) for normally decodable
 codes]: for each even `q ≥ 2` there is a constant `C`, depending only on `q`, such that every
 `(q, δ, ε)`-normally decodable code satisfies `k ≤ C · n^{1-2/q} · log n / (ε² δ²)`.
