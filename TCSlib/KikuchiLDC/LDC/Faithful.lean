@@ -137,13 +137,60 @@ theorem high_value_observation {k n : ℕ} (L : NormalLDC k n)
 whose union has every pair degree at most `d`, and every removed hyperedge contains a pair
 that is heavy (degree `> d`) in the original union. A removed hyperedge `C ⊇ p` is the edge
 `(C \ p, p)` of the bipartite graph `Gᵢ`, so this encodes the paper's correspondence between
-removed hyperedges and edges of `Gᵢ`. -/
+removed hyperedges and edges of `Gᵢ`.
+
+**Proof sketch.** Keep the edges that contain no pair heavy in the original union. Each removed
+edge therefore contains a heavy pair. Every originally heavy pair has degree zero in the
+remaining union. The degree of every other pair can only decrease, so it remains at most `d`. -/
 theorem hypergraph_decomposition {k n : ℕ} (L : NormalLDC k n) (d : ℕ) (hd : 0 < d) :
     ∃ H' : Fin k → Hypergraph n,
       (∀ i, H' i ⊆ L.matching i) ∧
       Hypergraph.pairDegreeBound (univ.biUnion H') d ∧
       ∀ i, ∀ C ∈ L.matching i \ H' i, ∃ p ∈ heavyPairs n L.combined d, p ⊆ C := by
-  sorry
+  classical
+  let H' (i : Fin k) := (L.matching i).filter fun C =>
+    ¬ ∃ p ∈ heavyPairs n L.combined d, p ⊆ C
+  have hSub (i : Fin k) : H' i ⊆ L.matching i := by
+    exact filter_subset _ _
+  have hHeavy (u v : Fin n) (huv : u ≠ v) :
+      ({u, v} : Finset (Fin n)) ∈ heavyPairs n L.combined d ↔
+        d < L.combined.degree {u, v} := by
+    have hPair : ({u, v} : Finset (Fin n)) ∈
+        (univ.product univ).image (fun p : Fin n × Fin n => ({p.1, p.2} : Finset (Fin n))) :=
+      mem_image.mpr ⟨(u, v), mem_product.mpr ⟨mem_univ _, mem_univ _⟩, rfl⟩
+    constructor
+    · intro h
+      exact (mem_filter.mp h).2.2
+    · intro h
+      exact mem_filter.mpr ⟨hPair, card_pair huv, h⟩
+  have hBound : Hypergraph.pairDegreeBound (univ.biUnion H') d := by
+    intro u v huv
+    let p : Finset (Fin n) := {u, v}
+    let containing := (univ.biUnion H').filter fun C => p ⊆ C
+    change containing.card ≤ d
+    by_cases h : d < L.combined.degree p
+    · have hp : p ∈ heavyPairs n L.combined d := (hHeavy u v huv).mpr h
+      have hEmpty : containing = ∅ := by
+        refine eq_empty_iff_forall_notMem.mpr ?_
+        intro C hC
+        obtain ⟨hUnion, hPC⟩ := mem_filter.mp hC
+        obtain ⟨i, _, hi⟩ := mem_biUnion.mp hUnion
+        exact (mem_filter.mp hi).2 ⟨p, hp, hPC⟩
+      rw [hEmpty, card_empty]
+      exact Nat.le_of_lt hd
+    · have hUnion : univ.biUnion H' ⊆ L.combined := by
+        intro C hC
+        obtain ⟨i, hi, hEdge⟩ := mem_biUnion.mp hC
+        exact mem_biUnion.mpr ⟨i, hi, hSub i hEdge⟩
+      have hDegree : containing.card ≤ L.combined.degree p := by
+        exact card_le_card (filter_subset_filter (fun C => p ⊆ C) hUnion)
+      exact hDegree.trans (Nat.le_of_not_gt h)
+  have hRemoved (i : Fin k) (C : Finset (Fin n)) (hC : C ∈ L.matching i \ H' i) :
+      ∃ p ∈ heavyPairs n L.combined d, p ⊆ C := by
+    by_contra h
+    obtain ⟨hIn, hOut⟩ := mem_sdiff.mp hC
+    exact hOut (mem_filter.mpr ⟨hIn, h⟩)
+  exact ⟨H', hSub, hBound, hRemoved⟩
 
 /-- A bipartite graph between `Fin n` and `Fin p` is a matching when no two edges share an
 endpoint. -/
